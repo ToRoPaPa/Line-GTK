@@ -72,18 +72,28 @@ pub fn open_settings(parent: &impl IsA<gtk::Window>, deps: SettingsDeps) {
         .title(i18n::t("language"))
         .subtitle(i18n::t("language_subtitle"))
         .build();
-    let langs = gtk::StringList::new(&[&i18n::t("lang_thai"), &i18n::t("lang_english")]);
+    // Order: 繁體中文, English, Thai.
+    const LANG_CODES: [&str; 3] = ["zh_tw", "en", "th"];
+    let langs = gtk::StringList::new(&[
+        &i18n::t("lang_zh_tw"),
+        &i18n::t("lang_english"),
+        &i18n::t("lang_thai"),
+    ]);
     lang_row.set_model(Some(&langs));
     lang_row.set_selected(match deps.config.borrow().language.as_str() {
+        "zh_tw" => 0,
         "en" | "eng" => 1,
-        _ => 0,
+        _ => 2,
     });
     {
         let cfg = deps.config.clone();
         let data_dir = deps.data_dir.clone();
         let on_lang = deps.on_lang.clone();
         lang_row.connect_selected_notify(move |row| {
-            let language = if row.selected() == 1 { "en" } else { "th" };
+            let language = LANG_CODES
+                .get(row.selected() as usize)
+                .copied()
+                .unwrap_or("en");
             cfg.borrow_mut().language = language.into();
             cfg.borrow().save(&data_dir);
             on_lang();
@@ -430,6 +440,21 @@ pub fn open_settings(parent: &impl IsA<gtk::Window>, deps: SettingsDeps) {
         });
     }
     chat_grp.add(&mark_row);
+
+    let link_row = libadwaita::SwitchRow::builder()
+        .title(i18n::t("link_previews"))
+        .subtitle(i18n::t("link_previews_subtitle"))
+        .active(deps.config.borrow().link_previews)
+        .build();
+    {
+        let cfg = deps.config.clone();
+        let data_dir = deps.data_dir.clone();
+        link_row.connect_active_notify(move |row| {
+            cfg.borrow_mut().link_previews = row.is_active();
+            cfg.borrow().save(&data_dir);
+        });
+    }
+    chat_grp.add(&link_row);
 
     let audio_grp = libadwaita::PreferencesGroup::builder()
         .title(i18n::t("settings_audio"))
@@ -889,6 +914,35 @@ pub fn open_settings(parent: &impl IsA<gtk::Window>, deps: SettingsDeps) {
     }
     logout_row.add_suffix(&logout_btn);
     session.add(&logout_row);
+
+    // Advanced: the LINE app version sent at login. An outdated value can make
+    // LINE reject the session ("Must upgrade") once the real app moves on.
+    let version_row = libadwaita::EntryRow::builder()
+        .title(i18n::t("line_version"))
+        .text(deps.config.borrow().line_version.as_str())
+        .show_apply_button(true)
+        .build();
+    version_row.set_tooltip_text(Some(&i18n::t("line_version_subtitle")));
+    {
+        let cfg = deps.config.clone();
+        let data_dir = deps.data_dir.clone();
+        let sidecar = deps.sidecar.clone();
+        let toast = deps.toast.clone();
+        version_row.connect_apply(move |row| {
+            let value = row.text().trim().to_string();
+            let valid = value.is_empty()
+                || value.split('.').all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()));
+            if !valid {
+                toast(&i18n::t("line_version_invalid"));
+                return;
+            }
+            cfg.borrow_mut().line_version = value;
+            cfg.borrow().save(&data_dir);
+            let _ = sidecar.recover();
+            toast(&i18n::t("line_version_saved"));
+        });
+    }
+    session.add(&version_row);
 
     let about = libadwaita::PreferencesGroup::builder()
         .title(i18n::t("about"))

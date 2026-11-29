@@ -86,6 +86,12 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
             state.status.set_text(&crate::i18n::t("live"));
             sync_discord_rpc(state);
         }
+        ProtocolEvent::ListenDown { retry_in_ms } => {
+            let secs = retry_in_ms.div_ceil(1000).to_string();
+            state
+                .status
+                .set_text(&crate::i18n::tf("listen_down", &[("s", secs.as_str())]));
+        }
         ProtocolEvent::CallIncoming {
             call_id,
             from,
@@ -226,9 +232,16 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
         }
         ProtocolEvent::ReadReceipt {
             chat_mid,
+            user_mid,
             message_id,
         } => {
-            apply_peer_read(state, &chat_mid, &message_id);
+            apply_peer_read(state, &chat_mid, &user_mid, &message_id);
+        }
+        ProtocolEvent::ReadState { chat_mid, readers } => {
+            for (user_mid, message_id) in readers {
+                record_peer_read(state, &chat_mid, &user_mid, &message_id);
+            }
+            refresh_read_labels(state, &chat_mid);
         }
         ProtocolEvent::Chats { chats, cached } => {
             apply_chats(state, chats, cached);
@@ -607,6 +620,14 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
                     }
                 }
                 None => {}
+            }
+        }
+        ProtocolEvent::LinkPreview(info) => {
+            let url = info.url.clone();
+            state.link_previews.borrow_mut().insert(url.clone(), info.clone());
+            let cards = state.link_cards.borrow_mut().remove(&url).unwrap_or_default();
+            for card in cards.iter().filter_map(|w| w.upgrade()) {
+                super::messages::fill_link_card(&card, &url, Some(&info));
             }
         }
         ProtocolEvent::Error(e) => toast(state, &e),

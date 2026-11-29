@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 #[serde(default)]
 pub struct AppConfig {
     pub theme: String,    // system | dark | light
-    pub language: String, // en | th
+    pub language: String, // en | th | zh_tw
     pub font_scale: f64,  // UI scale 0.60 .. 1.40 (1.0 = 100%)
     /// Any installed font family name, e.g. "Noto Sans Thai", "Inter", "Sarasa Gothic"
     pub font_family: String,
@@ -23,6 +23,10 @@ pub struct AppConfig {
     /// Notification sound gain for file-based fallbacks (0.0 .. 2.0).
     pub notification_sound_volume: f64,
     pub auto_mark_read: bool,
+    /// Fetch titles/thumbnails for links directly from the linked site.
+    pub link_previews: bool,
+    /// LINE app version reported at login; empty = built-in default.
+    pub line_version: String,
     /// Last opened chat mid (restored on launch).
     pub last_chat_mid: String,
     /// PulseAudio / PipeWire source name, or empty / "default".
@@ -66,15 +70,17 @@ impl Default for AppConfig {
     fn default() -> Self {
         Self {
             theme: "system".into(),
-            language: "th".into(),
+            language: crate::i18n::detect_system_language().into(),
             font_scale: 1.0,
-            font_family: "Noto Sans Thai".into(),
+            font_family: String::new(),
             animations: true,
             cache_retention: "smart".into(),
             notifications: true,
             notification_sound: true,
             notification_sound_volume: 1.0,
             auto_mark_read: true,
+            link_previews: true,
+            line_version: String::new(),
             last_chat_mid: String::new(),
             audio_input: String::new(),
             audio_output: String::new(),
@@ -154,7 +160,7 @@ impl AppConfig {
         if !matches!(self.theme.as_str(), "system" | "dark" | "light") {
             self.theme = "system".into();
         }
-        if !matches!(self.language.as_str(), "en" | "th") {
+        if !matches!(self.language.as_str(), "en" | "th" | "zh_tw") {
             self.language = "en".into();
         }
         if !matches!(

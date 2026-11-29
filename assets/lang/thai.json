@@ -27,6 +27,7 @@
   "language": "ภาษา",
   "language_subtitle": "ภาษาของแอป",
   "lang_thai": "ไทย",
+  "lang_zh_tw": "จีนตัวเต็ม (繁體中文)",
   "lang_english": "English",
   "font_scale": "ขนาดตัวอักษร",
   "font_scale_subtitle": "0.85 - 1.5",
@@ -330,5 +331,14 @@
   "restart_failed_err": "เริ่มใหม่ไม่สำเร็จ: {error}",
   "friends_load_failed": "โหลดรายชื่อเพื่อนไม่สำเร็จ",
   "bad_profile": "ข้อมูลโปรไฟล์ไม่ถูกต้อง: {error}",
-  "file_read_failed": "อ่านไฟล์ไม่สำเร็จ: {error}"
+  "file_read_failed": "อ่านไฟล์ไม่สำเร็จ: {error}",
+  "link_previews": "ตัวอย่างลิงก์",
+  "link_previews_subtitle": "แสดงชื่อและภาพตัวอย่างของลิงก์ (ดึงจากเว็บไซต์โดยตรง)",
+  "open_link": "เปิดลิงก์",
+  "listen_down": "การเชื่อมต่อหลุด · ลองใหม่ใน {s} วินาที",
+  "line_version": "เวอร์ชัน LINE (ขั้นสูง, ว่าง = 26.6.2)",
+  "line_version_subtitle": "เวอร์ชันแอปที่แจ้ง LINE ตอนล็อกอิน เปลี่ยนเฉพาะเมื่อ LINE ให้อัปเกรด",
+  "line_version_invalid": "รูปแบบเวอร์ชันต้องเป็นเช่น 26.6.2",
+  "line_version_saved": "บันทึกแล้ว กำลังรีสตาร์ทเอนจิน…",
+  "unknown_member": "สมาชิก"
 }

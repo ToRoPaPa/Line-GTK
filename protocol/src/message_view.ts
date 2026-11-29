@@ -41,7 +41,21 @@ export function createMessageView(runtime: MessageViewRuntime) {
   }
 
   function previewLang() {
-    const code = (Deno.env.get("LINE_GTK_LANG") || "th").toLowerCase();
+    const code = (Deno.env.get("LINE_GTK_LANG") || "en").toLowerCase();
+    if (code === "zh_tw" || code === "zh-tw" || code === "zh") {
+      return {
+        you: "你",
+        they: "對方",
+        photo: "照片",
+        video: "影片",
+        sticker: "貼圖",
+        voice: "語音訊息",
+        file: "檔案",
+        flex: "Flex 訊息",
+        message: "訊息",
+        tap: "點一下開啟",
+      };
+    }
     const th = code === "th" || code === "thai";
     return th
       ? {

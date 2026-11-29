@@ -47,6 +47,7 @@ export type CommandRuntime = {
   storagePath: string;
   lineDevice: LineDevice;
   lineVersion: string;
+  lineLegy: { encrypted: boolean | "auto" };
   refreshCachePolicy: () => Promise<CachePolicy>;
   cachePolicy: () => CachePolicy;
   dedupe: <T>(key: string, fn: () => Promise<T>) => Promise<T>;
@@ -107,6 +108,7 @@ export function createCommandService(runtime: CommandRuntime) {
     storagePath,
     lineDevice: LINE_DEVICE,
     lineVersion: LINE_VERSION,
+    lineLegy: LINE_LEGY,
     refreshCachePolicy,
     cachePolicy,
     dedupe,
@@ -191,14 +193,19 @@ export function createCommandService(runtime: CommandRuntime) {
         onReceiveQRUrl: (url) => emitEvent("qr", { url }),
         onPincodeRequest: (pin) => emitEvent("pin", { pin }),
       },
-      { device, version: LINE_VERSION, storage },
+      { device, version: LINE_VERSION, storage, legy: LINE_LEGY },
     );
+    console.error("[login-qr] QR login ok, device=" + device);
     runtime.setClient(client);
     await saveAuth(client.authToken, device);
     const profile = await client.getMyProfile();
+    console.error("[login-qr] getMyProfile ok");
     patchE2eeGuards();
     await startListen();
-    ok(id, { ...(await myProfilePayload(profile)), device });
+    console.error("[login-qr] listener started");
+    const payload = await myProfilePayload(profile);
+    console.error("[login-qr] profile payload ready");
+    ok(id, { ...payload, device });
   }
 
   async function doLoginToken(id: number | string | null, token?: string) {
@@ -237,6 +244,7 @@ export function createCommandService(runtime: CommandRuntime) {
       device: device as "ANDROID" | "ANDROIDSECONDARY",
       version: LINE_VERSION,
       storage,
+      legy: LINE_LEGY,
     });
     runtime.setClient(client);
     await saveAuth(client.authToken, device);

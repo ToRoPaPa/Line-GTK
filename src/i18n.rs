@@ -13,10 +13,10 @@ pub struct I18n {
 
 impl I18n {
     pub fn load(repo_root: &Path, code: &str) -> Self {
-        let file = if code == "th" || code == "thai" {
-            "thai.json"
-        } else {
-            "eng.json"
+        let file = match code {
+            "th" | "thai" => "thai.json",
+            "zh_tw" | "zh-TW" | "zh" => "zh_tw.json",
+            _ => "eng.json",
         };
         let path = lang_path(repo_root, file);
         let map = read_map(&path).unwrap_or_else(|| {
@@ -57,6 +57,23 @@ fn read_map(path: &Path) -> Option<HashMap<String, String>> {
         }
     }
     Some(map)
+}
+
+/// Pick a UI language from the system locale (LC_ALL > LC_MESSAGES > LANG > LANGUAGE).
+pub fn detect_system_language() -> &'static str {
+    let locale = ["LC_ALL", "LC_MESSAGES", "LANG", "LANGUAGE"]
+        .iter()
+        .filter_map(|k| std::env::var(k).ok())
+        .find(|v| !v.is_empty() && v != "C" && v != "POSIX")
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    if locale.starts_with("zh") {
+        "zh_tw"
+    } else if locale.starts_with("th") {
+        "th"
+    } else {
+        "en"
+    }
 }
 
 pub fn set_lang(repo_root: &Path, code: &str) {

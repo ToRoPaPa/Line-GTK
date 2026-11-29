@@ -119,6 +119,7 @@ pub(super) fn append_message(state: &AppState, msg: &MessageInfo, live: bool) {
         let need_sep = state.last_msg_day.borrow().as_deref() != Some(day.as_str());
         if need_sep {
             *state.last_msg_day.borrow_mut() = Some(day);
+            *state.last_sender.borrow_mut() = None;
             let sep_row = gtk::ListBoxRow::builder()
                 .selectable(false)
                 .activatable(false)
@@ -205,7 +206,14 @@ pub(super) fn append_message(state: &AppState, msg: &MessageInfo, live: bool) {
             && msg.text != "[Sticker]"
             && !is_sticker;
 
-        if show_text {
+        let sticon_segments = msg
+            .segments
+            .as_ref()
+            .filter(|segs| segs.iter().any(|seg| seg.kind == "sticon"));
+        if show_text && let Some(segs) = sticon_segments {
+            append_sticon_text(&bubble, segs, msg.mine);
+            append_link_chips(state, &bubble, &msg.text);
+        } else if show_text {
             let label = gtk::Label::builder()
                 .label(&msg.text)
                 .xalign(0.0)
@@ -304,15 +312,11 @@ pub(super) fn append_message(state: &AppState, msg: &MessageInfo, live: bool) {
             .build();
         col.append(&bubble);
 
-        let read = state
-            .current_chat
-            .borrow()
-            .as_ref()
-            .and_then(|mid| state.read_upto.borrow().get(mid).cloned())
-            .map(|upto| msg_id_le(&msg.id, &upto))
-            .unwrap_or(false);
+        let chat_mid = state.current_chat.borrow().clone().unwrap_or_default();
+        let read_n = read_count(state, &chat_mid, &msg.id);
+        let read = read_n > 0;
         let status = gtk::Label::builder()
-            .label(format_outgoing_status(read, msg.created_time))
+            .label(format_outgoing_status(read_n, is_group_mid(&chat_mid), msg.created_time))
             .halign(gtk::Align::End)
             .tooltip_text(if read {
                 crate::i18n::t("status_read")
@@ -341,10 +345,62 @@ pub(super) fn append_message(state: &AppState, msg: &MessageInfo, live: bool) {
             .valign(gtk::Align::End)
             .css_classes(["line-msg-time"])
             .build();
-        outer.append(&bubble);
-        outer.append(&time);
+        let chat_mid = state.current_chat.borrow().clone().unwrap_or_default();
+        if is_group_mid(&chat_mid) {
+            // Group chat: avatar + name on the first message of a run, like LINE.
+            let first_of_run =
+                state.last_sender.borrow().as_deref() != Some(msg.from.as_str());
+            const AVATAR_PX: i32 = 34;
+            let name = msg
+                .sender_name
+                .clone()
+                .filter(|n| !n.is_empty())
+                .unwrap_or_else(|| crate::i18n::t("unknown_member"));
+            if first_of_run {
+                let avatar = libadwaita::Avatar::new(AVATAR_PX, Some(&name), true);
+                avatar.set_valign(gtk::Align::Start);
+                if let Some(path) = msg
+                    .sender_avatar_path
+                    .as_deref()
+                    .filter(|p| std::path::Path::new(p).exists())
+                    && let Ok(texture) = gdk::Texture::from_filename(path)
+                {
+                    avatar.set_custom_image(Some(&texture));
+                }
+                outer.append(&avatar);
+            } else {
+                outer.append(&gtk::Box::builder().width_request(AVATAR_PX).build());
+            }
+            let col = gtk::Box::builder()
+                .orientation(gtk::Orientation::Vertical)
+                .spacing(2)
+                .build();
+            if first_of_run {
+                col.append(
+                    &gtk::Label::builder()
+                        .label(&name)
+                        .xalign(0.0)
+                        .ellipsize(gtk::pango::EllipsizeMode::End)
+                        .max_width_chars(30)
+                        .css_classes(["line-sender-name"])
+                        .build(),
+                );
+            }
+            let line = gtk::Box::builder()
+                .orientation(gtk::Orientation::Horizontal)
+                .spacing(8)
+                .build();
+            line.append(&bubble);
+            line.append(&time);
+            col.append(&line);
+            outer.append(&col);
+        } else {
+            outer.append(&bubble);
+            outer.append(&time);
+        }
         outer.append(&gtk::Box::builder().hexpand(true).build());
     }
+    *state.last_sender.borrow_mut() = if msg.mine { None } else { Some(msg.from.clone()) };
 
     row.set_child(Some(&outer));
     if is_pending {
@@ -368,14 +424,19 @@ pub(super) fn append_message(state: &AppState, msg: &MessageInfo, live: bool) {
     list.append(&row);
 }
 
-pub(super) fn format_outgoing_status(read: bool, created_ms: i64) -> String {
+pub(super) fn format_outgoing_status(read_count: usize, group: bool, created_ms: i64) -> String {
     let t = format_msg_time(created_ms);
-    if read {
-        // Mobile LINE style: "Read 4:34 PM" (+ ✓✓ cue)
-        if t.is_empty() {
-            format!("✓✓ {}", crate::i18n::t("status_read"))
+    if read_count > 0 {
+        // Mobile LINE style: "Read 4:34 PM" / groups "Read 3 4:34 PM" (+ ✓✓ cue)
+        let read = if group {
+            format!("{} {}", crate::i18n::t("status_read"), read_count)
         } else {
-            format!("✓✓ {} {}", crate::i18n::t("status_read"), t)
+            crate::i18n::t("status_read")
+        };
+        if t.is_empty() {
+            format!("✓✓ {read}")
+        } else {
+            format!("✓✓ {read} {t}")
         }
     } else if t.is_empty() {
         "✓".into()
@@ -974,6 +1035,9 @@ pub(super) fn attach_audio_to_slot(state: &AppState, message_id: &str, path: &st
         file_path: Some(path.to_string()),
         duration_ms,
         flex: None,
+        segments: None,
+        sender_name: None,
+        sender_avatar_path: None,
     };
     append_voice_card(state, &bubble, &msg, true);
 }
@@ -1170,40 +1234,255 @@ pub(super) fn handle_flex_action(
     }
 }
 
-pub(super) fn append_link_chips(_state: &AppState, bubble: &gtk::Box, text: &str) {
-    for url in extract_urls(text).into_iter().take(4) {
-        if youtube_id(&url).is_some() {
-            let box_ = gtk::Box::builder()
-                .orientation(gtk::Orientation::Vertical)
-                .spacing(4)
-                .css_classes(["line-flex-card"])
-                .build();
-            box_.append(
+/// Render a text message that contains LINE emoji (sticons).
+/// Emoji-only messages show large images without a bubble, like LINE does;
+/// mixed text uses a read-only TextView with inline emoji images.
+fn append_sticon_text(bubble: &gtk::Box, segs: &[crate::protocol::TextSegment], mine: bool) {
+    let emoji_only = segs
+        .iter()
+        .all(|seg| seg.kind == "sticon" || seg.text.trim().is_empty());
+    if emoji_only {
+        let count = segs.iter().filter(|seg| seg.kind == "sticon").count();
+        let px = if count <= 3 { 64 } else { 36 };
+        bubble.remove_css_class(if mine { "line-bubble-out" } else { "line-bubble-in" });
+        bubble.add_css_class("line-bubble-sticker");
+        let flow = gtk::FlowBox::builder()
+            .selection_mode(gtk::SelectionMode::None)
+            .max_children_per_line(8)
+            .min_children_per_line(count.clamp(1, 8) as u32)
+            .homogeneous(false)
+            .column_spacing(2)
+            .row_spacing(2)
+            .build();
+        for seg in segs.iter().filter(|seg| seg.kind == "sticon") {
+            match seg.path.as_deref().filter(|p| std::path::Path::new(p).exists()) {
+                Some(path) => {
+                    let pic = gtk::Picture::builder()
+                        .width_request(px)
+                        .height_request(px)
+                        .content_fit(gtk::ContentFit::Contain)
+                        .can_shrink(true)
+                        .tooltip_text(&seg.alt)
+                        .build();
+                    attach_texture_async(pic.clone(), path.to_string(), px * 2);
+                    flow.insert(&pic, -1);
+                }
+                None => flow.insert(&gtk::Label::new(Some(&seg.alt)), -1),
+            }
+        }
+        bubble.append(&flow);
+        return;
+    }
+
+    const INLINE_PX: i32 = 22;
+    let buffer = gtk::TextBuffer::new(None);
+    let mut plain = String::new();
+    for seg in segs {
+        if seg.kind != "sticon" {
+            let mut end = buffer.end_iter();
+            buffer.insert(&mut end, &seg.text);
+            plain.push_str(&seg.text);
+            continue;
+        }
+        let texture = seg
+            .path
+            .as_deref()
+            .and_then(|p| gdk_pixbuf::Pixbuf::from_file_at_scale(p, INLINE_PX, INLINE_PX, true).ok())
+            .map(|pb| gdk::Texture::for_pixbuf(&pb));
+        let mut end = buffer.end_iter();
+        match texture {
+            Some(tex) => {
+                buffer.insert_paintable(&mut end, &tex);
+                plain.push_str("囗");
+            }
+            None => {
+                buffer.insert(&mut end, &seg.alt);
+                plain.push_str(&seg.alt);
+            }
+        }
+    }
+    let view = gtk::TextView::builder()
+        .buffer(&buffer)
+        .editable(false)
+        .cursor_visible(false)
+        .wrap_mode(gtk::WrapMode::WordChar)
+        .hexpand(false)
+        .css_classes(["line-bubble-text", "line-sticon-text"])
+        .build();
+    // TextView has no "natural width"; size it like the equivalent Label would be.
+    let probe = gtk::Label::builder()
+        .label(&plain)
+        .wrap(true)
+        .wrap_mode(gtk::pango::WrapMode::WordChar)
+        .max_width_chars(42)
+        .css_classes(["line-bubble-text"])
+        .build();
+    let (_, natural, _, _) = probe.measure(gtk::Orientation::Horizontal, -1);
+    view.set_size_request(natural + 4, -1);
+    bubble.append(&view);
+}
+
+fn truncate_chars(s: &str, max: usize) -> String {
+    if s.chars().count() > max {
+        let mut out: String = s.chars().take(max.saturating_sub(1)).collect();
+        out.push('…');
+        out
+    } else {
+        s.to_string()
+    }
+}
+
+/// Fill (or refill) a link card with its preview, or a plain link chip.
+pub(super) fn fill_link_card(
+    card: &gtk::Box,
+    url: &str,
+    preview: Option<&crate::protocol::LinkPreviewInfo>,
+) {
+    while let Some(child) = card.first_child() {
+        card.remove(&child);
+    }
+    let rich = preview.filter(|p| !p.failed && (!p.title.is_empty() || !p.description.is_empty()));
+    let Some(p) = rich else {
+        if youtube_id(url).is_some() {
+            card.append(
                 &gtk::Label::builder()
                     .label(crate::i18n::t("youtube_video"))
                     .xalign(0.0)
                     .css_classes(["line-flex-title"])
                     .build(),
             );
-            let btn = gtk::LinkButton::builder()
-                .label(crate::i18n::t("open_play_browser"))
-                .uri(&url)
-                .css_classes(["line-link-chip"])
-                .build();
-            box_.append(&btn);
-            bubble.append(&box_);
-            continue;
         }
-        let btn = gtk::LinkButton::builder()
-            .label(if url.len() > 48 {
-                format!("{}…", &url[..45])
-            } else {
-                url.clone()
-            })
-            .uri(&url)
-            .css_classes(["line-link-chip"])
+        let label = if youtube_id(url).is_some() {
+            crate::i18n::t("open_play_browser")
+        } else {
+            truncate_chars(url, 48)
+        };
+        card.append(
+            &gtk::LinkButton::builder()
+                .label(label)
+                .uri(url)
+                .css_classes(["line-link-chip"])
+                .build(),
+        );
+        return;
+    };
+
+    if let Some(path) = p
+        .image_path
+        .as_deref()
+        .filter(|path| std::path::Path::new(path).exists())
+    {
+        // Show the whole image scaled down (like LINE mobile), never cropped.
+        const MAX_W: i32 = 244;
+        const MAX_H: i32 = 260;
+        let (w, h) = gdk_pixbuf::Pixbuf::file_info(path)
+            .map(|(_, w, h)| (w.max(1), h.max(1)))
+            .unwrap_or((16, 9));
+        let mut disp_w = MAX_W.min(w);
+        let mut disp_h = (disp_w as f64 * h as f64 / w as f64).round() as i32;
+        if disp_h > MAX_H {
+            disp_h = MAX_H;
+            disp_w = (MAX_H as f64 * w as f64 / h as f64).round() as i32;
+        }
+        let pic = gtk::Picture::builder()
+            .content_fit(gtk::ContentFit::Contain)
+            .can_shrink(true)
+            .width_request(disp_w.max(1))
+            .height_request(disp_h.max(1))
+            .halign(gtk::Align::Center)
+            .css_classes(["line-link-image"])
             .build();
-        bubble.append(&btn);
+        attach_texture_async(pic.clone(), path.to_string(), 640);
+        if p.video {
+            let overlay = gtk::Overlay::builder().halign(gtk::Align::Center).build();
+            overlay.set_child(Some(&pic));
+            let play = gtk::Image::builder()
+                .icon_name("media-playback-start-symbolic")
+                .pixel_size(36)
+                .halign(gtk::Align::Center)
+                .valign(gtk::Align::Center)
+                .css_classes(["osd", "circular"])
+                .build();
+            overlay.add_overlay(&play);
+            card.append(&overlay);
+        } else {
+            card.append(&pic);
+        }
+    }
+    if !p.site_name.is_empty() {
+        card.append(
+            &gtk::Label::builder()
+                .label(&p.site_name)
+                .xalign(0.0)
+                .ellipsize(gtk::pango::EllipsizeMode::End)
+                .css_classes(["dim-label", "caption"])
+                .build(),
+        );
+    }
+    if !p.title.is_empty() {
+        card.append(
+            &gtk::Label::builder()
+                .label(&p.title)
+                .xalign(0.0)
+                .wrap(true)
+                .wrap_mode(gtk::pango::WrapMode::WordChar)
+                .lines(2)
+                .ellipsize(gtk::pango::EllipsizeMode::End)
+                .max_width_chars(36)
+                .css_classes(["line-flex-title"])
+                .build(),
+        );
+    }
+    if !p.description.is_empty() {
+        card.append(
+            &gtk::Label::builder()
+                .label(&p.description)
+                .xalign(0.0)
+                .wrap(true)
+                .wrap_mode(gtk::pango::WrapMode::WordChar)
+                .lines(3)
+                .ellipsize(gtk::pango::EllipsizeMode::End)
+                .max_width_chars(36)
+                .css_classes(["dim-label", "caption"])
+                .build(),
+        );
+    }
+}
+
+pub(super) fn append_link_chips(state: &AppState, bubble: &gtk::Box, text: &str) {
+    let want_previews = state.config.borrow().link_previews;
+    for url in extract_urls(text).into_iter().take(3) {
+        let card = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(4)
+            .width_request(260)
+            .css_classes(["line-flex-card", "line-link-card"])
+            .build();
+        card.set_cursor_from_name(Some("pointer"));
+        let click = gtk::GestureClick::new();
+        {
+            let url = url.clone();
+            click.connect_released(move |_, _, _, _| open_uri(&url));
+        }
+        card.add_controller(click);
+        card.set_tooltip_text(Some(&url));
+
+        let cached = state.link_previews.borrow().get(&url).cloned();
+        fill_link_card(&card, &url, cached.as_ref());
+        if want_previews && cached.is_none() {
+            let first_request = {
+                let mut cards = state.link_cards.borrow_mut();
+                let entry = cards.entry(url.clone()).or_default();
+                entry.retain(|w| w.upgrade().is_some());
+                let first = entry.is_empty();
+                entry.push(card.downgrade());
+                first
+            };
+            if first_request && let Err(e) = state.sidecar.link_preview(&url) {
+                tracing::warn!("link preview request failed: {e}");
+            }
+        }
+        bubble.append(&card);
     }
 }
 
@@ -1216,6 +1495,7 @@ pub(super) fn clear_messages(state: &AppState) {
     state.msg_created.borrow_mut().clear();
     state.pending_rows.borrow_mut().clear();
     *state.last_msg_day.borrow_mut() = None;
+    *state.last_sender.borrow_mut() = None;
     state.seen_msg_ids.borrow_mut().clear();
     *state.last_incoming_id.borrow_mut() = None;
     state.media_queue.borrow_mut().clear();
@@ -1299,6 +1579,8 @@ pub(super) fn localize_preview(preview: &str) -> String {
         ("They: ", "they"),
         ("คุณ: ", "you"),
         ("เขา: ", "they"),
+        ("你: ", "you"),
+        ("對方: ", "they"),
     ];
     for (prefix, key) in pairs {
         if let Some(rest) = s.strip_prefix(prefix) {
@@ -1329,6 +1611,14 @@ pub(super) fn localize_preview(preview: &str) -> String {
         ("แตะเพื่อเปิด", "tap_open"),
         ("กำลังโหลดข้อความล่าสุด…", "loading_last"),
         ("ไม่มีข้อความล่าสุด", "no_recent"),
+        ("照片", "preview_photo"),
+        ("影片", "preview_video"),
+        ("貼圖", "preview_sticker"),
+        ("語音訊息", "voice_message"),
+        ("檔案", "preview_file"),
+        ("Flex 訊息", "preview_flex"),
+        ("訊息", "preview_message"),
+        ("點一下開啟", "tap_open"),
     ];
     if let Some((who, body)) = s.split_once(": ") {
         let mut body = body.to_string();

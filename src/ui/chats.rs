@@ -479,31 +479,75 @@ pub(super) fn toggle_chat_mute(state: &AppState) {
     }
 }
 
-pub(super) fn apply_peer_read(state: &AppState, chat_mid: &str, message_id: &str) {
-    if chat_mid.is_empty() || message_id.is_empty() {
-        return;
-    }
-    let prev = state.read_upto.borrow().get(chat_mid).cloned();
-    if let Some(p) = prev.as_deref()
-        && msg_id_le(message_id, p)
-    {
-        return;
+/// Group chats (c…) and rooms (r…) show a reader count; 1:1 shows "Read".
+pub(super) fn is_group_mid(mid: &str) -> bool {
+    mid.starts_with('c') || mid.starts_with('r')
+}
+
+/// How many members (excluding us) have read up to `message_id`.
+pub(super) fn read_count(state: &AppState, chat_mid: &str, message_id: &str) -> usize {
+    if message_id.is_empty() {
+        return 0;
     }
     state
-        .read_upto
-        .borrow_mut()
-        .insert(chat_mid.to_string(), message_id.to_string());
+        .read_by
+        .borrow()
+        .get(chat_mid)
+        .map(|readers| {
+            readers
+                .values()
+                .filter(|upto| msg_id_le(message_id, upto))
+                .count()
+        })
+        .unwrap_or(0)
+}
 
+/// Remember that `user_mid` read up to `message_id`; returns true if it advanced.
+pub(super) fn record_peer_read(
+    state: &AppState,
+    chat_mid: &str,
+    user_mid: &str,
+    message_id: &str,
+) -> bool {
+    if chat_mid.is_empty() || message_id.is_empty() {
+        return false;
+    }
+    // In 1:1 chats the reader is the peer, whose mid is the chat mid.
+    let reader = if user_mid.is_empty() { chat_mid } else { user_mid };
+    if state.self_mid.borrow().as_deref() == Some(reader) {
+        return false; // our own reads synced from another device
+    }
+    let mut all = state.read_by.borrow_mut();
+    let readers = all.entry(chat_mid.to_string()).or_default();
+    match readers.get(reader) {
+        Some(prev) if msg_id_le(message_id, prev) => false,
+        _ => {
+            readers.insert(reader.to_string(), message_id.to_string());
+            true
+        }
+    }
+}
+
+pub(super) fn refresh_read_labels(state: &AppState, chat_mid: &str) {
     if state.current_chat.borrow().as_deref() != Some(chat_mid) {
         return;
     }
+    let group = is_group_mid(chat_mid);
     let times = state.msg_created.borrow().clone();
     for (id, label) in state.receipt_slots.borrow().iter() {
-        if msg_id_le(id, message_id) {
-            let ts = times.get(id).copied().unwrap_or(0);
-            label.set_text(&format_outgoing_status(true, ts));
-            label.set_tooltip_text(Some(&crate::i18n::t("status_read")));
-            label.add_css_class("line-msg-status-read");
+        let count = read_count(state, chat_mid, id);
+        if count == 0 {
+            continue;
         }
+        let ts = times.get(id).copied().unwrap_or(0);
+        label.set_text(&format_outgoing_status(count, group, ts));
+        label.set_tooltip_text(Some(&crate::i18n::t("status_read")));
+        label.add_css_class("line-msg-status-read");
+    }
+}
+
+pub(super) fn apply_peer_read(state: &AppState, chat_mid: &str, user_mid: &str, message_id: &str) {
+    if record_peer_read(state, chat_mid, user_mid, message_id) {
+        refresh_read_labels(state, chat_mid);
     }
 }

@@ -5,7 +5,7 @@ pub struct ShellWidgets {
     pub chat_list: gtk::ListBox,
     pub message_list: super::virtual_list::VirtualMessageList,
     pub message_scroll: gtk::ScrolledWindow,
-    pub composer: gtk::Entry,
+    pub composer: super::composer_input::ComposerInput,
     pub composer_row: gtk::Box,
     pub composer_stack: gtk::Stack,
     pub record_cancel_btn: gtk::Button,
@@ -383,12 +383,7 @@ pub fn build_shell_page() -> ShellWidgets {
         .valign(gtk::Align::Center)
         .css_classes(["line-composer"])
         .build();
-    let composer = gtk::Entry::builder()
-        .placeholder_text("Type a message…")
-        .hexpand(true)
-        .valign(gtk::Align::Center)
-        .css_classes(["line-composer-entry"])
-        .build();
+    let composer = super::composer_input::ComposerInput::new();
     let attach_btn = gtk::Button::builder()
         .icon_name("mail-attachment-symbolic")
         .tooltip_text("Attach file")
@@ -415,7 +410,7 @@ pub fn build_shell_page() -> ShellWidgets {
     composer_row.append(&attach_btn);
     composer_row.append(&sticker_btn);
     composer_row.append(&mic_btn);
-    composer_row.append(&composer);
+    composer_row.append(&composer.root);
     composer_row.append(&send_btn);
 
     // Recording overlay: cancel | live wave | timer | send (replaces composer; no toast)
@@ -933,6 +928,10 @@ pub fn load_css() {
         .line-flex-title { font-weight: 700; }
         .line-flex-action { margin-top: 4px; }
         .line-link-chip { margin-top: 4px; }
+        textview.line-sticon-text, textview.line-sticon-text text { background: transparent; color: inherit; }
+        .line-link-card { padding: 8px; }
+        .line-sender-name { font-size: 0.85em; opacity: 0.75; margin-left: 4px; }
+        .line-link-image { border-radius: 8px; }
         .line-unread {
             background: @accent_bg_color;
             color: @accent_fg_color;
@@ -1078,6 +1077,16 @@ pub fn load_css() {
             padding-bottom: 0;
             padding-left: 12px;
             padding-right: 12px;
+            background-color: alpha(currentColor, 0.08);
+        }
+        .line-composer-entry:focus-within {
+            box-shadow: inset 0 0 0 2px alpha(@accent_color, 0.5);
+        }
+        textview.line-composer-text, textview.line-composer-text text {
+            background: transparent;
+        }
+        .line-composer-placeholder {
+            margin-left: 2px;
         }
         .line-send-btn {
             min-height: 34px;

@@ -18,6 +18,7 @@ import { createStickerService } from "./stickers.ts";
 import { createCommandService } from "./commands.ts";
 import { createListener } from "./listener.ts";
 import { createMessageView } from "./message_view.ts";
+import { createRichText, type TextSegment } from "./rich_text.ts";
 
 type Json = Record<string, unknown>;
 
@@ -43,6 +44,7 @@ const stickerDir = join(cacheDir, "stickers");
 await ensurePrivateDir(avatarDir);
 await ensurePrivateDir(mediaDir);
 await ensurePrivateDir(stickerDir);
+const richText = createRichText({ cacheDir });
 
 const storagePath = join(dataDir, "linejs-storage.json");
 const authStore = new AuthStore(dataDir);
@@ -50,9 +52,22 @@ const authStore = new AuthStore(dataDir);
 const LINE_DEVICE = (Deno.env.get("LINE_DEVICE")?.trim() ||
   "ANDROIDSECONDARY") as LineDevice;
 const LINE_VERSION = Deno.env.get("LINE_VERSION")?.trim() || "26.6.2";
+/**
+ * LEGY encrypted gateway (/enc) has returned empty-body 404 since 2026-11-18
+ * (evex-dev/linejs#280). Default to the plain gateway (still TLS); set
+ * LINE_LEGY_ENCRYPTED=1 or =auto to go back once LINE fixes /enc.
+ */
+const LINE_LEGY_ENCRYPTED: boolean | "auto" = (() => {
+  const v = Deno.env.get("LINE_LEGY_ENCRYPTED")?.trim().toLowerCase();
+  if (v === "auto") return "auto";
+  if (v === "1" || v === "true") return true;
+  return false;
+})();
+const LINE_LEGY = { encrypted: LINE_LEGY_ENCRYPTED };
 const chatCachePath = join(cacheDir, "chats.json");
 const contactCachePath = join(cacheDir, "contacts.json");
 const msgDiskDir = join(cacheDir, "messages");
+const MSG_DISK_VERSION = 2;
 await ensurePrivateDir(msgDiskDir);
 
 let cacheRetention = (Deno.env.get("LINE_GTK_CACHE_RETENTION") || "smart")
@@ -151,6 +166,7 @@ globalThis.addEventListener("unhandledrejection", (ev) => {
     ev.preventDefault();
     if (authDead) return;
     authDead = true;
+    listener.stop();
     listening = false;
     client = null;
     cancelBackgroundWork();
@@ -285,6 +301,7 @@ const listener = createListener({
   upsertChatFromMessage,
   hydrateLiveMedia,
   upsertChatFromContact,
+  decorateMessages: decorateSenders,
   emitEvent,
 });
 
@@ -309,6 +326,7 @@ const commands = createCommandService({
   storagePath,
   lineDevice: LINE_DEVICE,
   lineVersion: LINE_VERSION,
+  lineLegy: LINE_LEGY,
   refreshCachePolicy,
   cachePolicy,
   dedupe,
@@ -321,7 +339,8 @@ const commands = createCommandService({
   bumpMediaEpoch,
   loadDiskMessages,
   saveDiskMessages,
-  forUiMessages,
+  forUiMessages: async (msgs: Json[]) =>
+    await decorateSenders(await forUiMessages(msgs)),
   hydrateMedia,
   summarizeTalkMessage,
   summarizeRawMessage: (raw, opts) =>
@@ -525,6 +544,134 @@ async function clearAuth() {
   await authStore.clear();
 }
 
+/** Members whose contact lookup failed this session (don't retry each open). */
+const senderLookupFailed = new Set<string>();
+
+function isGroupMid(mid: string): boolean {
+  return mid.startsWith("c") || mid.startsWith("r");
+}
+
+/**
+ * Attach `senderName` / `senderAvatarPath` to incoming group messages so the
+ * UI can show who said what. Contacts come from the local index first; only
+ * unknown members are looked up (once per session), 3 at a time.
+ */
+async function decorateSenders(messages: Json[]): Promise<Json[]> {
+  const need = new Set<string>();
+  for (const m of messages) {
+    if (!m.mine && m.from && isGroupMid(String(m.to ?? ""))) {
+      need.add(String(m.from));
+    }
+  }
+  if (!need.size) return messages;
+  const info = new Map<string, { name: string; avatarPath: string | null }>();
+  await mapPool([...need], 3, async (mid) => {
+    let c = contactIndex.get(mid);
+    if ((!c?.name || c.name === mid) && !senderLookupFailed.has(mid) && client) {
+      c = await resolveContactInfo(mid);
+      if (!c.name || c.name === mid) senderLookupFailed.add(mid);
+    }
+    let avatarPath: string | null = null;
+    try {
+      avatarPath = await avatarPathFor(mid, c?.picturePath ?? null);
+    } catch { /* no avatar */ }
+    info.set(mid, {
+      name: c?.name && c.name !== mid ? c.name : "",
+      avatarPath,
+    });
+  });
+  return messages.map((m) => {
+    const i = info.get(String(m.from ?? ""));
+    return i
+      ? { ...m, senderName: i.name, senderAvatarPath: i.avatarPath }
+      : m;
+  });
+}
+
+/** chatMid -> last fetch time; read ranges are re-queried at most every 20 s. */
+const readStateFetchedAt = new Map<string, number>();
+const READ_STATE_MIN_INTERVAL_MS = 20_000;
+const readStateShapeLogged = new Set<string>();
+
+/**
+ * Ask LINE how far each member has read in `chatMid` and emit
+ * `read_state { chatMid, readers: { userMid: lastReadMessageId } }`.
+ */
+async function emitReadState(chatMid: string) {
+  if (!client || !chatMid || !stdoutAlive) return;
+  const last = readStateFetchedAt.get(chatMid) ?? 0;
+  if (Date.now() - last < READ_STATE_MIN_INTERVAL_MS) return;
+  readStateFetchedAt.set(chatMid, Date.now());
+  try {
+    const result = await client.base.talk.getMessageReadRange({
+      chatIds: [chatMid],
+      syncReason: "INTERNAL",
+    });
+    const me = myMid();
+    const readers: Record<string, string> = {};
+    if (!readStateShapeLogged.has(chatMid[0] ?? "")) {
+      readStateShapeLogged.add(chatMid[0] ?? "");
+      console.error(
+        "[read_state] sample:",
+        JSON.stringify(
+          result,
+          (_k, v) =>
+            typeof v === "bigint"
+              ? v.toString()
+              : v instanceof Map
+              ? { __map: Object.fromEntries(v) }
+              : v,
+        )?.slice(0, 600),
+      );
+    }
+    // linejs' thrift decoding may hand back plain objects, Maps, a single
+    // entry or a list of entries — accept all of them.
+    const pairs = (v: unknown): Array<[string, unknown]> =>
+      v instanceof Map
+        ? [...v.entries()].map(([k, x]) => [String(k), x])
+        : v && typeof v === "object"
+        ? Object.entries(v as Record<string, unknown>)
+        : [];
+    const entryList = (v: unknown): unknown[] =>
+      Array.isArray(v)
+        ? v
+        : v instanceof Map
+        ? [...v.values()]
+        : v && typeof v === "object" &&
+            ("endMessageId" in (v as Record<string, unknown>) ||
+              "2" in (v as Record<string, unknown>) &&
+                typeof (v as Record<string, unknown>)["2"] !== "object")
+        ? [v]
+        : v && typeof v === "object"
+        ? Object.values(v as Record<string, unknown>)
+        : [];
+    const list = Array.isArray(result) ? result : entryList(result);
+    for (const range of list) {
+      const byUser = (range as { ranges?: unknown })?.ranges;
+      for (const [userMid, entries] of pairs(byUser)) {
+        if (!userMid || userMid === me) continue;
+        let best: bigint | null = null;
+        for (const e of entryList(entries)) {
+          try {
+            // linejs may leave this struct undecoded: field 2 = endMessageId.
+            const ent = e as Record<string, unknown> | null;
+            const raw = ent?.endMessageId ?? ent?.["2"];
+            const v = BigInt(String(raw ?? ""));
+            if (best === null || v > best) best = v;
+          } catch { /* skip */ }
+        }
+        if (best !== null && best > 0n) readers[userMid] = best.toString();
+      }
+    }
+    console.error(
+      `[read_state] ${chatMid}: ${Object.keys(readers).length} reader(s)`,
+    );
+    emitEvent("read_state", { chatMid, readers });
+  } catch (e) {
+    console.error("[read_state]", chatMid, e instanceof Error ? e.message : e);
+  }
+}
+
 function myMid(): string {
   try {
     return client?.base?.profile?.mid ?? "";
@@ -618,6 +765,8 @@ async function loadDiskMessages(chatMid: string): Promise<Json[] | null> {
       await Deno.readTextFile(join(msgDiskDir, `${chatMid}.json`)),
     );
     if (Date.now() - Number(raw.at || 0) > cachePolicy().diskMsg) return null;
+    // v2 adds sticon `segments`; older files lack them and show raw emoji codes.
+    if (raw.v !== MSG_DISK_VERSION) return null;
     if (Array.isArray(raw.messages)) return raw.messages as Json[];
   } catch { /* miss */ }
   return null;
@@ -626,6 +775,7 @@ async function loadDiskMessages(chatMid: string): Promise<Json[] | null> {
 async function saveDiskMessages(chatMid: string, messages: Json[]) {
   try {
     await atomicWriteJson(join(msgDiskDir, `${chatMid}.json`), {
+      v: MSG_DISK_VERSION,
       at: Date.now(),
       messages,
     });
@@ -883,6 +1033,24 @@ async function summarizeTalkMessage(
     text = contentType !== "NONE" ? `[${contentType}]` : "";
   }
 
+  // LINE emoji (sticons): split into text / image segments; keep a readable
+  // "(keyword)" form in `text` for chat previews and notifications.
+  let segments: TextSegment[] | null = null;
+  if (contentType === "NONE" && text) {
+    try {
+      const rich = await richText.segment(text, meta);
+      if (rich) {
+        text = rich.plain;
+        if (rich.segments.some((s) => s.kind === "sticon")) {
+          segments = rich.segments;
+        }
+      }
+    } catch (e) {
+      console.error("[sticon]", e);
+      text = richText.stripPua(text);
+    }
+  }
+
   const flex = contentType === "FLEX" ? extractFlex(meta) : null;
 
   return {
@@ -901,6 +1069,7 @@ async function summarizeTalkMessage(
     stickerId: stkId || null,
     stickerPackageId: stkPkg || null,
     flex,
+    segments,
     durationMs: meta.DURATION ? Number(meta.DURATION) : null,
     needsMedia: (contentType === "IMAGE" || contentType === "VIDEO" ||
         contentType === "STICKER")
@@ -923,7 +1092,9 @@ async function summarizeRawMessage(
     const r = normalizeRaw(raw as unknown as Record<string, unknown>);
     const meta = (r.contentMetadata ?? {}) as Record<string, string>;
     const contentType = normType(r.contentType);
-    let text = String(r.text ?? meta.ALT_TEXT ?? meta.STKTXT ?? "");
+    let text = richText.stripPua(
+      String(r.text ?? meta.ALT_TEXT ?? meta.STKTXT ?? ""),
+    );
     if (!text) {
       if (contentType === "AUDIO") text = "Voice message";
       else if (contentType === "IMAGE") text = "[Image]";
@@ -1658,6 +1829,7 @@ async function handle(req: Json) {
           Number(params.limit ?? 50),
           !!params.force,
         );
+        void emitReadState(String(params.chatMid ?? ""));
         break;
       case "send_message":
         await commands.sendMessage(
@@ -1698,6 +1870,18 @@ async function handle(req: Json) {
           String(params.packageId ?? params.stickerPackageId ?? ""),
           typeof params.version === "string" ? params.version : undefined,
         );
+        break;
+      case "link_preview": {
+        const url = String(params.url ?? "");
+        ok(id, { queued: true });
+        void richText.linkPreview(url).then((p) => {
+          if (stdoutAlive) emitEvent("link_preview", p);
+        });
+        break;
+      }
+      case "reconnect":
+        listener.reconnect();
+        ok(id, {});
         break;
       case "list_stickers":
         await stickers.list(id);
@@ -1916,6 +2100,7 @@ async function handle(req: Json) {
         try {
           await clearAuth();
         } catch { /* ignore */ }
+        listener.stop();
         client = null;
         listening = false;
         chatCache = null;
@@ -1963,12 +2148,18 @@ if (needsAndroidRelogin) {
       device,
       version: LINE_VERSION,
       storage,
+      legy: LINE_LEGY,
     });
+    console.error("[boot] token login ok, device=" + device);
     await saveAuth(client.authToken, device);
     const profile = await client.getMyProfile();
+    console.error("[boot] getMyProfile ok");
     patchE2eeGuards();
     listener.start();
-    emitEvent("session", await myProfilePayload(profile));
+    console.error("[boot] listener started");
+    const payload = await myProfilePayload(profile);
+    console.error("[boot] profile payload ready");
+    emitEvent("session", payload);
   } catch (e) {
     console.error("[boot restore]", e);
     emitEvent("session_failed", {

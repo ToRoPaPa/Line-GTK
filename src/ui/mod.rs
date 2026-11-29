@@ -1,6 +1,7 @@
 mod call_window;
 mod calls;
 mod chats;
+mod composer_input;
 mod composer_media;
 mod diagnostics;
 mod downloads;
@@ -155,9 +156,10 @@ fn build_ui(app: &Application, repo_root: PathBuf, data_dir: PathBuf) -> Result<
         receipt_slots: Rc::new(RefCell::new(HashMap::new())),
         msg_created: Rc::new(RefCell::new(HashMap::new())),
         last_msg_day: Rc::new(RefCell::new(None)),
+        last_sender: Rc::new(RefCell::new(None)),
         seen_msg_ids: Rc::new(RefCell::new(HashSet::new())),
         last_incoming_id: Rc::new(RefCell::new(None)),
-        read_upto: Rc::new(RefCell::new(HashMap::new())),
+        read_by: Rc::new(RefCell::new(HashMap::new())),
         restored_last_chat: Rc::new(RefCell::new(false)),
         media_queue: Rc::new(RefCell::new(VecDeque::new())),
         media_pumping: Rc::new(RefCell::new(false)),
@@ -224,6 +226,8 @@ fn build_ui(app: &Application, repo_root: PathBuf, data_dir: PathBuf) -> Result<
         msg_list_fp: Rc::new(RefCell::new(None)),
         notif_pending: Rc::new(RefCell::new(HashMap::new())),
         media_ready_paths: Rc::new(RefCell::new(HashMap::new())),
+        link_cards: Rc::new(RefCell::new(HashMap::new())),
+        link_previews: Rc::new(RefCell::new(HashMap::new())),
     };
 
     apply_ui_language(&state);
@@ -233,6 +237,7 @@ fn build_ui(app: &Application, repo_root: PathBuf, data_dir: PathBuf) -> Result<
     wire_actions(&state);
     wire_scroll_pin(&state);
     wire_notification_actions(&state);
+    wire_reconnect_triggers(&state);
     sync_tray(&state);
     apply_close_behavior(&state);
     sync_discord_rpc(&state);
@@ -590,6 +595,55 @@ fn present_and_open_chat(state: &AppState, mid: &str) {
     } else {
         toast(state, &crate::i18n::t("tray_chat_missing"));
     }
+}
+
+thread_local! {
+    static SYSTEM_BUS: RefCell<Option<gtk::gio::DBusConnection>> = const { RefCell::new(None) };
+}
+
+/// Re-open the LINE push connection when the network comes back or the
+/// machine resumes from suspend, instead of waiting for the backoff timer.
+fn wire_reconnect_triggers(state: &AppState) {
+    use gtk::gio;
+    use gtk::gio::prelude::*;
+
+    let monitor = gio::NetworkMonitor::default();
+    let was_up = Rc::new(std::cell::Cell::new(monitor.is_network_available()));
+    let s = state.clone();
+    monitor.connect_network_changed(move |_, available| {
+        if available && !was_up.get() {
+            tracing::info!("network available again — reconnecting push");
+            let _ = s.sidecar.reconnect();
+        }
+        was_up.set(available);
+    });
+
+    let Ok(bus) = gio::bus_get_sync(gio::BusType::System, gio::Cancellable::NONE) else {
+        return;
+    };
+    let s = state.clone();
+    #[allow(deprecated)] // subscribe_to_signal needs a typed signal struct; this is equivalent.
+    bus.signal_subscribe(
+        Some("org.freedesktop.login1"),
+        Some("org.freedesktop.login1.Manager"),
+        Some("PrepareForSleep"),
+        Some("/org/freedesktop/login1"),
+        None,
+        gio::DBusSignalFlags::NONE,
+        move |_, _, _, _, _, params| {
+            let going_to_sleep = params.child_value(0).get::<bool>().unwrap_or(true);
+            if going_to_sleep {
+                return;
+            }
+            tracing::info!("resumed from suspend — reconnecting push");
+            let s = s.clone();
+            // Wi-Fi usually needs a few seconds after resume.
+            glib::timeout_add_seconds_local_once(4, move || {
+                let _ = s.sidecar.reconnect();
+            });
+        },
+    );
+    SYSTEM_BUS.with(|cell| *cell.borrow_mut() = Some(bus));
 }
 
 fn wire_notification_actions(state: &AppState) {
@@ -953,6 +1007,9 @@ fn send_current(state: &AppState) {
                     file_path: None,
                     duration_ms: None,
                     flex: None,
+                    segments: None,
+                    sender_name: None,
+                    sender_avatar_path: None,
                 },
             );
             state.composer.set_text("");
@@ -1188,7 +1245,7 @@ fn wire_drop_attachments(state: &AppState) {
 
 fn wire_actions(state: &AppState) {
     let s = state.clone();
-    state.composer.connect_activate(move |_| send_current(&s));
+    state.composer.connect_send(move || send_current(&s));
 
     let s = state.clone();
     state.send_btn.connect_clicked(move |_| send_current(&s));

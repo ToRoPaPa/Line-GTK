@@ -75,6 +75,38 @@ pub struct FlexInfo {
     pub actions: Vec<FlexAction>,
 }
 
+/// One piece of a text message: plain text or a LINE emoji (sticon) image.
+#[derive(Debug, Clone, Deserialize)]
+pub struct TextSegment {
+    #[serde(default)]
+    pub kind: String,
+    #[serde(default)]
+    pub text: String,
+    #[serde(default)]
+    pub alt: String,
+    #[serde(default)]
+    pub path: Option<String>,
+}
+
+/// Open Graph / oEmbed preview for a URL in a message.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct LinkPreviewInfo {
+    #[serde(default)]
+    pub url: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(rename = "siteName", default)]
+    pub site_name: String,
+    #[serde(rename = "imagePath", default)]
+    pub image_path: Option<String>,
+    #[serde(default)]
+    pub video: bool,
+    #[serde(default)]
+    pub failed: bool,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 pub struct MessageInfo {
     #[serde(default)]
@@ -103,6 +135,13 @@ pub struct MessageInfo {
     pub duration_ms: Option<i64>,
     #[serde(default)]
     pub flex: Option<FlexInfo>,
+    #[serde(default)]
+    pub segments: Option<Vec<TextSegment>>,
+    /// Group chats: display name of the member who sent this message.
+    #[serde(rename = "senderName", default)]
+    pub sender_name: Option<String>,
+    #[serde(rename = "senderAvatarPath", default)]
+    pub sender_avatar_path: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -128,6 +167,10 @@ pub enum ProtocolEvent {
         pin: String,
     },
     Listening,
+    /// Push listener dropped; the sidecar retries after `retry_in_ms`.
+    ListenDown {
+        retry_in_ms: u64,
+    },
     Message(MessageInfo),
     Chats {
         chats: Vec<ChatInfo>,
@@ -181,7 +224,13 @@ pub enum ProtocolEvent {
     },
     ReadReceipt {
         chat_mid: String,
+        user_mid: String,
         message_id: String,
+    },
+    /// Last read message id per member (excluding us) for one chat.
+    ReadState {
+        chat_mid: String,
+        readers: std::collections::HashMap<String, String>,
     },
     CallIncoming {
         call_id: String,
@@ -205,6 +254,7 @@ pub enum ProtocolEvent {
         result: Value,
         error: Option<String>,
     },
+    LinkPreview(LinkPreviewInfo),
     Error(String),
     Exited(i32),
 }

@@ -82,11 +82,15 @@ impl Sidecar {
                 .arg("--allow-net")
                 .arg("--allow-run=ffmpeg,ffprobe")
                 .arg("--allow-sys")
-                .arg("--allow-env=HOME,PATH,DENO_DIR,Q_DEBUG,NODE_DEBUG,NO_COLOR,LINE_GTK_DATA,LINE_GTK_LANG,LINE_GTK_CACHE_RETENTION,LINE_GTK_AUDIO_INPUT,LINE_GTK_AUDIO_OUTPUT,LINE_DEVICE,LINE_VERSION,LINE_CALL_DEVNAME,LINE_CALL_DEVICE_INFO,LINE_CALL_OPUS_SIGNAL,LINE_CALL_DEBUG")
+                .arg("--allow-env=HOME,PATH,DENO_DIR,Q_DEBUG,NODE_DEBUG,NO_COLOR,LINE_GTK_DATA,LINE_GTK_LANG,LINE_GTK_CACHE_RETENTION,LINE_GTK_AUDIO_INPUT,LINE_GTK_AUDIO_OUTPUT,LINE_DEVICE,LINE_VERSION,LINE_LEGY_ENCRYPTED,LINE_CALL_DEVNAME,LINE_CALL_DEVICE_INFO,LINE_CALL_OPUS_SIGNAL,LINE_CALL_DEBUG,WS_NO_BUFFER_UTIL,WS_NO_UTF_8_VALIDATE")
                 .arg(&script);
             (command, deno)
         };
 
+        let line_version = cfg.line_version.trim();
+        if !line_version.is_empty() {
+            command.env("LINE_VERSION", line_version);
+        }
         let mut child = command
             .current_dir(self.repo_root.join("protocol"))
             .env("LINE_GTK_DATA", &self.data_dir)
@@ -319,6 +323,15 @@ impl Sidecar {
         self.request("send_sticker", Some(params))
     }
 
+    /// Ask the protocol engine to re-open the push connection now.
+    pub fn reconnect(&self) -> Result<u64> {
+        self.request("reconnect", None)
+    }
+
+    pub fn link_preview(&self, url: &str) -> Result<u64> {
+        self.request("link_preview", Some(json!({ "url": url })))
+    }
+
     pub fn list_stickers(&self) -> Result<u64> {
         self.request("list_stickers", None)
     }
@@ -542,6 +555,13 @@ fn read_loop<R: std::io::Read>(
                                 .to_string(),
                         },
                         "listening" => ProtocolEvent::Listening,
+                        "listen_down" => ProtocolEvent::ListenDown {
+                            retry_in_ms: resp
+                                .extra
+                                .get("retryInMs")
+                                .and_then(|v| v.as_u64())
+                                .unwrap_or(0),
+                        },
                         "message" => {
                             if let Some(msg) = resp.extra.get("message") {
                                 match serde_json::from_value(msg.clone()) {
@@ -678,6 +698,13 @@ fn read_loop<R: std::io::Read>(
                                 .filter(|s| !s.is_empty())
                                 .map(|s| s.to_string()),
                         },
+                        "link_preview" => match serde_json::from_value::<
+                            crate::protocol::LinkPreviewInfo,
+                        >(resp.extra.clone())
+                        {
+                            Ok(info) => ProtocolEvent::LinkPreview(info),
+                            Err(e) => ProtocolEvent::Error(format!("bad link preview: {e}")),
+                        },
                         "media_failed" => ProtocolEvent::MediaFailed {
                             chat_mid: resp
                                 .extra
@@ -740,10 +767,36 @@ fn read_loop<R: std::io::Read>(
                                 .and_then(|v| v.as_bool())
                                 .unwrap_or(false),
                         },
+                        "read_state" => ProtocolEvent::ReadState {
+                            chat_mid: resp
+                                .extra
+                                .get("chatMid")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or_default()
+                                .to_string(),
+                            readers: resp
+                                .extra
+                                .get("readers")
+                                .and_then(|v| v.as_object())
+                                .map(|m| {
+                                    m.iter()
+                                        .filter_map(|(k, v)| {
+                                            v.as_str().map(|s| (k.clone(), s.to_string()))
+                                        })
+                                        .collect()
+                                })
+                                .unwrap_or_default(),
+                        },
                         "read_receipt" => ProtocolEvent::ReadReceipt {
                             chat_mid: resp
                                 .extra
                                 .get("chatMid")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or_default()
+                                .to_string(),
+                            user_mid: resp
+                                .extra
+                                .get("userMid")
                                 .and_then(|v| v.as_str())
                                 .unwrap_or_default()
                                 .to_string(),

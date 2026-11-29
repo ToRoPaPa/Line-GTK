@@ -27,6 +27,7 @@
   "language": "Language",
   "language_subtitle": "UI language",
   "lang_thai": "Thai",
+  "lang_zh_tw": "Traditional Chinese",
   "lang_english": "English",
   "font_scale": "Font scale",
   "font_scale_subtitle": "0.85 - 1.5",
@@ -330,5 +331,14 @@
   "restart_failed_err": "Restart failed: {error}",
   "friends_load_failed": "Failed to load friends",
   "bad_profile": "Invalid profile data: {error}",
-  "file_read_failed": "Failed to read file: {error}"
+  "file_read_failed": "Failed to read file: {error}",
+  "link_previews": "Link previews",
+  "link_previews_subtitle": "Show title and thumbnail for links (fetched directly from the linked site)",
+  "open_link": "Open link",
+  "listen_down": "Connection lost · retrying in {s} s",
+  "line_version": "LINE version (advanced, empty = default 26.6.2)",
+  "line_version_subtitle": "App version reported to LINE at login. Change only if LINE asks to upgrade.",
+  "line_version_invalid": "Version must look like 26.6.2",
+  "line_version_saved": "Saved. Restarting protocol engine…",
+  "unknown_member": "Member"
 }

@@ -35,7 +35,7 @@ pub(super) struct AppState {
     pub chat_list: gtk::ListBox,
     pub message_list: virtual_list::VirtualMessageList,
     pub message_scroll: gtk::ScrolledWindow,
-    pub composer: gtk::Entry,
+    pub composer: super::composer_input::ComposerInput,
     pub composer_row: gtk::Box,
     pub conversation: gtk::Box,
     pub send_btn: gtk::Button,
@@ -66,9 +66,12 @@ pub(super) struct AppState {
     pub receipt_slots: Rc<RefCell<HashMap<String, gtk::Label>>>,
     pub msg_created: Rc<RefCell<HashMap<String, i64>>>,
     pub last_msg_day: Rc<RefCell<Option<String>>>,
+    /// Sender of the previous row, to group consecutive group-chat messages.
+    pub last_sender: Rc<RefCell<Option<String>>>,
     pub seen_msg_ids: Rc<RefCell<HashSet<String>>>,
     pub last_incoming_id: Rc<RefCell<Option<String>>>,
-    pub read_upto: Rc<RefCell<HashMap<String, String>>>,
+    /// chat mid -> (reader mid -> last message id they read).
+    pub read_by: Rc<RefCell<HashMap<String, HashMap<String, String>>>>,
     pub restored_last_chat: Rc<RefCell<bool>>,
     pub media_queue: Rc<RefCell<VecDeque<(String, String)>>>,
     pub media_pumping: Rc<RefCell<bool>>,
@@ -135,6 +138,10 @@ pub(super) struct AppState {
     pub msg_list_fp: Rc<RefCell<Option<MessageListFingerprint>>>,
     pub notif_pending: Rc<RefCell<HashMap<String, PendingNotif>>>,
     pub media_ready_paths: Rc<RefCell<HashMap<String, String>>>,
+    /// URL -> preview cards waiting for (or showing) that link's preview.
+    pub link_cards: Rc<RefCell<HashMap<String, Vec<glib::WeakRef<gtk::Box>>>>>,
+    /// URL -> preview already received this session.
+    pub link_previews: Rc<RefCell<HashMap<String, crate::protocol::LinkPreviewInfo>>>,
 }
 
 #[derive(Debug, Clone)]

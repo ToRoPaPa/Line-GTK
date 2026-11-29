@@ -23,8 +23,16 @@ export type ListenerRuntime = {
     chatMid: string,
   ) => Promise<void>;
   upsertChatFromContact: (mid: string) => Promise<void>;
+  /** Adds sender name / avatar for group messages. */
+  decorateMessages: (messages: Json[]) => Promise<Json[]>;
   emitEvent: (event: string, payload?: Json) => void;
 };
+
+/** Reconnect backoff: 5 s doubling to 5 min, ±20 % jitter. */
+const BACKOFF_MIN_MS = 5_000;
+const BACKOFF_MAX_MS = 5 * 60_000;
+/** A session that stayed up this long resets the backoff. */
+const HEALTHY_AFTER_MS = 2 * 60_000;
 
 export function createListener(runtime: ListenerRuntime) {
   const {
@@ -36,12 +44,17 @@ export function createListener(runtime: ListenerRuntime) {
     emitEvent,
   } = runtime;
 
-  function startListen() {
-    const client = runtime.getClient();
-    if (!client || runtime.isListening()) return;
-    runtime.setListening(true);
+  const wired = new WeakSet<Client>();
+  let abort: AbortController | null = null;
+  let restartTimer: ReturnType<typeof setTimeout> | null = null;
+  let backoffMs = BACKOFF_MIN_MS;
+  let startedAt = 0;
+  let stopped = true;
 
-    // Register BEFORE listen() so early ops are not missed.
+  function attachHandlers(client: Client) {
+    if (wired.has(client)) return;
+    wired.add(client);
+
     client.on("message", async (msg) => {
       try {
         const tm = msg as TalkMessage;
@@ -53,7 +66,10 @@ export function createListener(runtime: ListenerRuntime) {
           messageId: message.id,
           deliveredTime: message.createdTime,
         });
-        emitEvent("message", { message: { ...message, imagePath: null } });
+        const [decorated] = await runtime.decorateMessages([
+          { ...message, imagePath: null },
+        ]);
+        emitEvent("message", { message: decorated });
         await upsertChatFromMessage(message);
         if (message.needsMedia) {
           // Use the live TalkMessage.getData path — history refetch often misses
@@ -93,18 +109,89 @@ export function createListener(runtime: ListenerRuntime) {
       }
     });
 
-    client.on(
-      "call:incoming",
-      calls.handleIncomingCall,
-    );
-    client.on(
-      "call:cancel",
-      calls.handleCallCancel,
-    );
+    client.on("call:incoming", calls.handleIncomingCall);
+    client.on("call:cancel", calls.handleCallCancel);
 
-    client.listen({ talk: true, square: false });
+    // linejs ends its push loop for good when re-initialising the connection
+    // fails (e.g. network down after sleep). It only reports that via a log
+    // event, so watch for it and restart the loop ourselves.
+    client.base.on("log", (entry: { type?: string }) => {
+      if (client !== runtime.getClient() || stopped) return;
+      if (entry?.type === "LegyPusherError_cannot_init") {
+        console.error("[listen] push init failed — listener is down");
+        scheduleRestart();
+      }
+    });
+  }
+
+  function clearTimer() {
+    if (restartTimer !== null) {
+      clearTimeout(restartTimer);
+      restartTimer = null;
+    }
+  }
+
+  function openPush(client: Client) {
+    abort = new AbortController();
+    startedAt = Date.now();
+    runtime.setListening(true);
+    client.listen({ talk: true, square: false, signal: abort.signal });
     emitEvent("listening");
   }
 
-  return { start: startListen };
+  function closePush() {
+    if (abort) {
+      try {
+        abort.abort();
+      } catch { /* ignore */ }
+      abort = null;
+    }
+    runtime.setListening(false);
+  }
+
+  function scheduleRestart(delayMs?: number) {
+    if (stopped || restartTimer !== null) return;
+    closePush();
+    if (Date.now() - startedAt > HEALTHY_AFTER_MS) backoffMs = BACKOFF_MIN_MS;
+    const base = delayMs ?? backoffMs;
+    const wait = Math.round(base * (0.8 + Math.random() * 0.4));
+    if (delayMs === undefined) {
+      backoffMs = Math.min(backoffMs * 2, BACKOFF_MAX_MS);
+    }
+    emitEvent("listen_down", { retryInMs: wait });
+    console.error(`[listen] reconnecting in ${Math.round(wait / 1000)} s`);
+    restartTimer = setTimeout(() => {
+      restartTimer = null;
+      const client = runtime.getClient();
+      if (!client || stopped) return;
+      openPush(client);
+    }, wait);
+  }
+
+  function startListen() {
+    const client = runtime.getClient();
+    if (!client) return;
+    stopped = false;
+    attachHandlers(client);
+    if (runtime.isListening() || restartTimer !== null) return;
+    openPush(client);
+  }
+
+  /** Network came back / system resumed: reconnect now, reset backoff. */
+  function reconnectNow() {
+    if (stopped || !runtime.getClient()) return;
+    clearTimer();
+    backoffMs = BACKOFF_MIN_MS;
+    // Give the old loop a moment to see the abort before renewing streams.
+    scheduleRestart(1_000);
+  }
+
+  function stopListen() {
+    stopped = true;
+    clearTimer();
+    closePush();
+    backoffMs = BACKOFF_MIN_MS;
+  }
+
+  return { start: startListen, stop: stopListen, reconnect: reconnectNow };
 }
