@@ -188,7 +188,9 @@ export function createRichText(opts: { cacheDir: string }) {
       return await fn();
     } finally {
       active--;
-      waiters.shift()?.();
+      // LIFO: the UI builds rows oldest -> newest, so the most recent request
+      // is the newest message (bottom of the chat, what the user sees first).
+      waiters.pop()?.();
     }
   }
 
