@@ -340,5 +340,15 @@
   "line_version_subtitle": "เวอร์ชันแอปที่แจ้ง LINE ตอนล็อกอิน เปลี่ยนเฉพาะเมื่อ LINE ให้อัปเกรด",
   "line_version_invalid": "รูปแบบเวอร์ชันต้องเป็นเช่น 26.6.2",
   "line_version_saved": "บันทึกแล้ว กำลังรีสตาร์ทเอนจิน…",
-  "unknown_member": "สมาชิก"
+  "unknown_member": "สมาชิก",
+  "clock_am": "AM",
+  "clock_pm": "PM",
+  "clock_pattern": "{h}:{mm} {ampm}",
+  "weekday_0": "จ.",
+  "weekday_1": "อ.",
+  "weekday_2": "พ.",
+  "weekday_3": "พฤ.",
+  "weekday_4": "ศ.",
+  "weekday_5": "ส.",
+  "weekday_6": "อา."
 }

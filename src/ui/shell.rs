@@ -925,8 +925,8 @@ pub fn load_css() {
         .line-sender-name { font-size: 0.85em; opacity: 0.75; margin-left: 4px; }
         .line-link-image { border-radius: 8px; }
         .line-unread {
-            background: @accent_bg_color;
-            color: @accent_fg_color;
+            background: #06c755;
+            color: #ffffff;
             border-radius: 999px;
             min-width: 18px;
             padding: 1px 6px;
@@ -963,13 +963,10 @@ pub fn load_css() {
         }
         .line-bubble-text { font-size: 0.98em; }
         .line-msg-status {
-            font-size: 0.72em;
+            font-size: 0.70em;
             opacity: 0.65;
-            margin-top: 1px;
-        }
-        .line-msg-status-read {
-            opacity: 0.95;
-            color: @accent_color;
+            margin-left: 4px;
+            margin-right: 4px;
         }
         .line-msg-time {
             font-size: 0.70em;

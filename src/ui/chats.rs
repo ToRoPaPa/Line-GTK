@@ -4,6 +4,7 @@ pub(super) fn apply_chats(state: &AppState, mut chats: Vec<ChatInfo>, cached: bo
     clear_list(&state.chat_list);
     state.chat_avatars.borrow_mut().clear();
     state.chat_previews.borrow_mut().clear();
+    state.chat_times.borrow_mut().clear();
     state.chat_unread_badges.borrow_mut().clear();
 
     for chat in &mut chats {
@@ -13,7 +14,9 @@ pub(super) fn apply_chats(state: &AppState, mut chats: Vec<ChatInfo>, cached: bo
     }
 
     for chat in &chats {
-        let (row, avatar, preview, badge) = build_chat_row(chat, *state.sidebar_compact.borrow());
+        let (row, avatar, preview, badge, time) =
+            build_chat_row(chat, *state.sidebar_compact.borrow());
+        state.chat_times.borrow_mut().insert(chat.mid.clone(), time);
         state
             .chat_avatars
             .borrow_mut()
@@ -118,7 +121,9 @@ pub(super) fn upsert_chat_row(state: &AppState, chat: ChatInfo) {
         return;
     }
 
-    let (row, avatar, preview, badge) = build_chat_row(&chat, *state.sidebar_compact.borrow());
+    let (row, avatar, preview, badge, time) =
+        build_chat_row(&chat, *state.sidebar_compact.borrow());
+    state.chat_times.borrow_mut().insert(mid.clone(), time);
     state.chat_avatars.borrow_mut().insert(mid.clone(), avatar);
     state
         .chat_previews
@@ -225,7 +230,7 @@ pub(super) fn maybe_restore_last_chat(state: &AppState) {
 pub(super) fn build_chat_row(
     chat: &ChatInfo,
     compact: bool,
-) -> (gtk::ListBoxRow, gtk::Picture, gtk::Label, gtk::Label) {
+) -> (gtk::ListBoxRow, gtk::Picture, gtk::Label, gtk::Label, gtk::Label) {
     let row = gtk::ListBoxRow::new();
     row.set_tooltip_text(Some(&chat.name));
     let box_ = gtk::Box::builder()
@@ -277,18 +282,26 @@ pub(super) fn build_chat_row(
         .build();
     avatar_overlay.set_child(Some(&avatar_frame));
 
+    // Full sidebar: badge under the time (LINE style). Compact sidebar has no
+    // text column, so the badge stays on the avatar there.
     let badge = gtk::Label::builder()
         .label(if chat.unread > 0 {
             chat.unread.to_string()
         } else {
             String::new()
         })
-        .css_classes(["line-unread", "line-unread-overlay"])
+        .css_classes(if compact {
+            vec!["line-unread", "line-unread-overlay"]
+        } else {
+            vec!["line-unread"]
+        })
         .halign(gtk::Align::End)
-        .valign(gtk::Align::End)
+        .valign(if compact { gtk::Align::End } else { gtk::Align::Start })
         .visible(chat.unread > 0)
         .build();
-    avatar_overlay.add_overlay(&badge);
+    if compact {
+        avatar_overlay.add_overlay(&badge);
+    }
 
     let text_col = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
@@ -312,10 +325,10 @@ pub(super) fn build_chat_row(
         .build();
     let time = gtk::Label::builder()
         .label(format_activity(chat.last_activity))
+        .halign(gtk::Align::End)
         .css_classes(["dim-label", "caption"])
         .build();
     top.append(&name);
-    top.append(&time);
 
     let bottom = gtk::Box::builder()
         .orientation(gtk::Orientation::Horizontal)
@@ -343,29 +356,52 @@ pub(super) fn build_chat_row(
     text_col.append(&bottom);
     box_.append(&avatar_overlay);
     box_.append(&text_col);
+    if !compact {
+        let meta_col = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(4)
+            .valign(gtk::Align::Center)
+            .halign(gtk::Align::End)
+            .build();
+        meta_col.append(&time);
+        meta_col.append(&badge);
+        box_.append(&meta_col);
+    }
     row.set_child(Some(&box_));
-    (row, avatar, preview, badge)
+    (row, avatar, preview, badge, time)
 }
 
+/// Update a chat row's time label after new activity.
+pub(super) fn set_chat_time(state: &AppState, mid: &str, ts: i64) {
+    if let Some(label) = state.chat_times.borrow().get(mid) {
+        label.set_text(&format_activity(ts));
+    }
+}
+
+/// Chat list time, LINE style: today -> clock time, yesterday -> "Yesterday",
+/// within the past week -> weekday, older -> date (year added if not this year).
 pub(super) fn format_activity(ts: i64) -> String {
+    use chrono::Datelike;
     if ts <= 0 {
         return String::new();
     }
-    let secs = ts / 1000;
-    let now = chrono::Utc::now().timestamp();
-    let diff = (now - secs).max(0);
-    if diff < 60 {
-        "now".into()
-    } else if diff < 3600 {
-        format!("{}m", diff / 60)
-    } else if diff < 86400 {
-        format!("{}h", diff / 3600)
-    } else if diff < 86400 * 7 {
-        format!("{}d", diff / 86400)
+    let secs = if ts > 1_000_000_000_000 { ts / 1000 } else { ts };
+    let Some(dt) = chrono::DateTime::from_timestamp(secs, 0) else {
+        return String::new();
+    };
+    let dt = dt.with_timezone(&chrono::Local);
+    let today = chrono::Local::now().date_naive();
+    let days = (today - dt.date_naive()).num_days();
+    if days <= 0 {
+        format_clock(&dt)
+    } else if days == 1 {
+        crate::i18n::t("day_yesterday")
+    } else if days < 7 {
+        crate::i18n::t(&format!("weekday_{}", dt.weekday().num_days_from_monday()))
+    } else if dt.year() == today.year() {
+        dt.format("%-m/%-d").to_string()
     } else {
-        chrono::DateTime::from_timestamp(secs, 0)
-            .map(|d| d.format("%m/%d").to_string())
-            .unwrap_or_default()
+        dt.format("%Y/%-m/%-d").to_string()
     }
 }
 
@@ -533,16 +569,13 @@ pub(super) fn refresh_read_labels(state: &AppState, chat_mid: &str) {
         return;
     }
     let group = is_group_mid(chat_mid);
-    let times = state.msg_created.borrow().clone();
     for (id, label) in state.receipt_slots.borrow().iter() {
         let count = read_count(state, chat_mid, id);
         if count == 0 {
             continue;
         }
-        let ts = times.get(id).copied().unwrap_or(0);
-        label.set_text(&format_outgoing_status(count, group, ts));
-        label.set_tooltip_text(Some(&crate::i18n::t("status_read")));
-        label.add_css_class("line-msg-status-read");
+        label.set_text(&read_label_text(count, group));
+        label.set_visible(true);
     }
 }
 

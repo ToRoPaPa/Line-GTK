@@ -183,6 +183,7 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
                     chat.last_activity = msg.created_time;
                 }
             }
+            set_chat_time(state, &peer, msg.created_time);
             promote_chat_to_top(state, &peer);
 
             let current = state.current_chat.borrow().clone();
@@ -292,12 +293,15 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
             if let Some(label) = state.chat_previews.borrow().get(&mid) {
                 label.set_text(&preview);
             }
+            let mut newest = last_activity;
             if let Some(chat) = state.chats.borrow_mut().iter_mut().find(|c| c.mid == mid) {
                 chat.preview = preview;
                 if last_activity > chat.last_activity {
                     chat.last_activity = last_activity;
                 }
+                newest = chat.last_activity;
             }
+            set_chat_time(state, &mid, newest);
         }
         ProtocolEvent::ChatMute { mid, muted } => {
             if let Some(chat) = state.chats.borrow_mut().iter_mut().find(|c| c.mid == mid) {

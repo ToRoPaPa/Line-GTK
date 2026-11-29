@@ -60,6 +60,7 @@ pub(super) struct AppState {
     pub chats: Rc<RefCell<Vec<ChatInfo>>>,
     pub chat_avatars: Rc<RefCell<HashMap<String, gtk::Picture>>>,
     pub chat_previews: Rc<RefCell<HashMap<String, gtk::Label>>>,
+    pub chat_times: Rc<RefCell<HashMap<String, gtk::Label>>>,
     pub chat_unread_badges: Rc<RefCell<HashMap<String, gtk::Label>>>,
     pub media_slots: Rc<RefCell<HashMap<String, gtk::Box>>>,
     pub media_msgs: Rc<RefCell<HashMap<String, MessageInfo>>>,

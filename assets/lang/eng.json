@@ -340,5 +340,15 @@
   "line_version_subtitle": "App version reported to LINE at login. Change only if LINE asks to upgrade.",
   "line_version_invalid": "Version must look like 26.6.2",
   "line_version_saved": "Saved. Restarting protocol engine…",
-  "unknown_member": "Member"
+  "unknown_member": "Member",
+  "clock_am": "AM",
+  "clock_pm": "PM",
+  "clock_pattern": "{h}:{mm} {ampm}",
+  "weekday_0": "Mon",
+  "weekday_1": "Tue",
+  "weekday_2": "Wed",
+  "weekday_3": "Thu",
+  "weekday_4": "Fri",
+  "weekday_5": "Sat",
+  "weekday_6": "Sun"
 }

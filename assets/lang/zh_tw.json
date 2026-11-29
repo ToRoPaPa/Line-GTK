@@ -340,5 +340,15 @@
   "line_version_subtitle": "登入時回報給 LINE 的 App 版本。只有 LINE 要求升級時才需要更改。",
   "line_version_invalid": "版本號格式應為 26.6.2 這種形式",
   "line_version_saved": "已儲存，正在重新啟動協定引擎…",
-  "unknown_member": "成員"
+  "unknown_member": "成員",
+  "clock_am": "上午",
+  "clock_pm": "下午",
+  "clock_pattern": "{ampm} {h}:{mm}",
+  "weekday_0": "星期一",
+  "weekday_1": "星期二",
+  "weekday_2": "星期三",
+  "weekday_3": "星期四",
+  "weekday_4": "星期五",
+  "weekday_5": "星期六",
+  "weekday_6": "星期日"
 }

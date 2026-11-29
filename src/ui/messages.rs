@@ -304,30 +304,14 @@ pub(super) fn append_message(state: &AppState, msg: &MessageInfo, live: bool) {
     let time_txt = format_msg_time(msg.created_time);
 
     if msg.mine {
-        let col = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(2)
-            .halign(gtk::Align::End)
-            .hexpand(true)
-            .build();
-        col.append(&bubble);
-
+        // Outgoing (LINE style): "Read" above the time, both left of the bubble.
         let chat_mid = state.current_chat.borrow().clone().unwrap_or_default();
         let read_n = read_count(state, &chat_mid, &msg.id);
-        let read = read_n > 0;
         let status = gtk::Label::builder()
-            .label(format_outgoing_status(read_n, is_group_mid(&chat_mid), msg.created_time))
+            .label(read_label_text(read_n, is_group_mid(&chat_mid)))
             .halign(gtk::Align::End)
-            .tooltip_text(if read {
-                crate::i18n::t("status_read")
-            } else {
-                crate::i18n::t("status_sent")
-            })
-            .css_classes(if read {
-                vec!["line-msg-status", "line-msg-status-read"]
-            } else {
-                vec!["line-msg-status"]
-            })
+            .visible(read_n > 0)
+            .css_classes(["line-msg-status"])
             .build();
         if !msg.id.is_empty() {
             state
@@ -335,9 +319,21 @@ pub(super) fn append_message(state: &AppState, msg: &MessageInfo, live: bool) {
                 .borrow_mut()
                 .insert(msg.id.clone(), status.clone());
         }
-        col.append(&status);
+        let time = gtk::Label::builder()
+            .label(&time_txt)
+            .halign(gtk::Align::End)
+            .css_classes(["line-msg-time"])
+            .build();
+        let meta = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .valign(gtk::Align::End)
+            .halign(gtk::Align::End)
+            .build();
+        meta.append(&status);
+        meta.append(&time);
         outer.append(&gtk::Box::builder().hexpand(true).build());
-        outer.append(&col);
+        outer.append(&meta);
+        outer.append(&bubble);
     } else {
         // Incoming: bubble + time on the right (mobile style).
         let time = gtk::Label::builder()
@@ -424,24 +420,14 @@ pub(super) fn append_message(state: &AppState, msg: &MessageInfo, live: bool) {
     list.append(&row);
 }
 
-pub(super) fn format_outgoing_status(read_count: usize, group: bool, created_ms: i64) -> String {
-    let t = format_msg_time(created_ms);
-    if read_count > 0 {
-        // Mobile LINE style: "Read 4:34 PM" / groups "Read 3 4:34 PM" (+ ✓✓ cue)
-        let read = if group {
-            format!("{} {}", crate::i18n::t("status_read"), read_count)
-        } else {
-            crate::i18n::t("status_read")
-        };
-        if t.is_empty() {
-            format!("✓✓ {read}")
-        } else {
-            format!("✓✓ {read} {t}")
-        }
-    } else if t.is_empty() {
-        "✓".into()
+/// "Read" (1:1) / "Read 3" (groups); empty while nobody has read it.
+pub(super) fn read_label_text(read_count: usize, group: bool) -> String {
+    if read_count == 0 {
+        String::new()
+    } else if group {
+        format!("{} {}", crate::i18n::t("status_read"), read_count)
     } else {
-        format!("✓ {t}")
+        crate::i18n::t("status_read")
     }
 }
 
@@ -481,6 +467,17 @@ pub(super) fn format_day_separator(ts_ms: i64) -> String {
     }
 }
 
+/// "下午 3:25" / "3:25 PM" depending on the UI language.
+pub(super) fn format_clock(dt: &chrono::DateTime<chrono::Local>) -> String {
+    use chrono::Timelike;
+    let (pm, h12) = dt.hour12();
+    let ampm = crate::i18n::t(if pm { "clock_pm" } else { "clock_am" });
+    crate::i18n::t("clock_pattern")
+        .replace("{ampm}", &ampm)
+        .replace("{h}", &h12.to_string())
+        .replace("{mm}", &format!("{:02}", dt.minute()))
+}
+
 pub(super) fn format_msg_time(ts_ms: i64) -> String {
     if ts_ms <= 0 {
         return String::new();
@@ -491,11 +488,7 @@ pub(super) fn format_msg_time(ts_ms: i64) -> String {
         ts_ms
     };
     chrono::DateTime::from_timestamp(secs, 0)
-        .map(|d| {
-            d.with_timezone(&chrono::Local)
-                .format("%-I:%M %p")
-                .to_string()
-        })
+        .map(|d| format_clock(&d.with_timezone(&chrono::Local)))
         .unwrap_or_default()
 }
 
@@ -1409,16 +1402,9 @@ pub(super) fn fill_link_card(
             card.append(&pic);
         }
     }
-    if !p.site_name.is_empty() {
-        card.append(
-            &gtk::Label::builder()
-                .label(&p.site_name)
-                .xalign(0.0)
-                .ellipsize(gtk::pango::EllipsizeMode::End)
-                .css_classes(["dim-label", "caption"])
-                .build(),
-        );
-    }
+    // Compact like LINE: title (max 2 lines) + one line of description.
+    // max_width_chars caps the natural width so long text can't widen the card.
+    const CARD_CHARS: i32 = 24;
     if !p.title.is_empty() {
         card.append(
             &gtk::Label::builder()
@@ -1428,21 +1414,24 @@ pub(super) fn fill_link_card(
                 .wrap_mode(gtk::pango::WrapMode::WordChar)
                 .lines(2)
                 .ellipsize(gtk::pango::EllipsizeMode::End)
-                .max_width_chars(36)
+                .max_width_chars(CARD_CHARS)
                 .css_classes(["line-flex-title"])
                 .build(),
         );
     }
-    if !p.description.is_empty() {
+    let subline = if !p.description.is_empty() {
+        p.description.as_str()
+    } else {
+        p.site_name.as_str()
+    };
+    if !subline.is_empty() {
         card.append(
             &gtk::Label::builder()
-                .label(&p.description)
+                .label(subline)
                 .xalign(0.0)
-                .wrap(true)
-                .wrap_mode(gtk::pango::WrapMode::WordChar)
-                .lines(3)
+                .single_line_mode(true)
                 .ellipsize(gtk::pango::EllipsizeMode::End)
-                .max_width_chars(36)
+                .max_width_chars(CARD_CHARS)
                 .css_classes(["dim-label", "caption"])
                 .build(),
         );
@@ -1456,6 +1445,7 @@ pub(super) fn append_link_chips(state: &AppState, bubble: &gtk::Box, text: &str)
             .orientation(gtk::Orientation::Vertical)
             .spacing(4)
             .width_request(260)
+            .halign(gtk::Align::Start)
             .css_classes(["line-flex-card", "line-link-card"])
             .build();
         card.set_cursor_from_name(Some("pointer"));
@@ -1582,9 +1572,11 @@ pub(super) fn localize_preview(preview: &str) -> String {
         ("你: ", "you"),
         ("對方: ", "they"),
     ];
-    for (prefix, key) in pairs {
+    // Chat list shows only the message body (LINE style): unread implies the
+    // other side, so the "You: " / "They: " prefix is dropped.
+    for (prefix, _key) in pairs {
         if let Some(rest) = s.strip_prefix(prefix) {
-            s = format!("{}: {}", crate::i18n::t(key), rest);
+            s = rest.to_string();
             break;
         }
     }
