@@ -30,9 +30,10 @@ pub(super) fn image_looks_low_res(path: &str) -> bool {
     if is_thumb_media_path(path) {
         return true;
     }
-    match gdk_pixbuf::Pixbuf::from_file(path) {
-        Ok(pb) => pb.width() <= 512 && pb.height() <= 512,
-        Err(_) => false,
+    // Header-only probe: decoding the whole image here blocked the UI thread.
+    match gdk_pixbuf::Pixbuf::file_info(path) {
+        Some((_, w, h)) => w <= 512 && h <= 512,
+        None => false,
     }
 }
 

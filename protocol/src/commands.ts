@@ -195,16 +195,12 @@ export function createCommandService(runtime: CommandRuntime) {
       },
       { device, version: LINE_VERSION, storage, legy: LINE_LEGY },
     );
-    console.error("[login-qr] QR login ok, device=" + device);
     runtime.setClient(client);
     await saveAuth(client.authToken, device);
     const profile = await client.getMyProfile();
-    console.error("[login-qr] getMyProfile ok");
     patchE2eeGuards();
     await startListen();
-    console.error("[login-qr] listener started");
     const payload = await myProfilePayload(profile);
-    console.error("[login-qr] profile payload ready");
     ok(id, { ...payload, device });
   }
 

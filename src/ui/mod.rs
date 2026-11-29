@@ -480,7 +480,57 @@ fn notifications_allowed(state: &AppState) -> bool {
     notifications_muted_until_epoch(state) == 0
 }
 
+thread_local! {
+    static SESSION_BUS: RefCell<Option<gtk::gio::DBusConnection>> = const { RefCell::new(None) };
+    static LAST_BADGE: std::cell::Cell<i64> = const { std::cell::Cell::new(-1) };
+}
+
+/// Desktop file id the taskbar maps our window (app id dev.linegtk.LineGtk) to.
+const LAUNCHER_APP_URI: &str = "application://dev.linegtk.LineGtk.desktop";
+
+/// Show the total unread count (muted chats excluded) on the taskbar icon via
+/// the Unity LauncherEntry D-Bus API, which KDE Plasma's task manager supports.
+fn sync_launcher_badge(state: &AppState) {
+    use gtk::gio;
+    use gtk::glib::prelude::*;
+
+    let total: i64 = state
+        .chats
+        .borrow()
+        .iter()
+        .filter(|c| !c.muted)
+        .map(|c| c.unread.max(0))
+        .sum();
+    if LAST_BADGE.with(|last| last.replace(total)) == total {
+        return;
+    }
+    let bus = SESSION_BUS.with(|cell| {
+        let mut slot = cell.borrow_mut();
+        if slot.is_none() {
+            *slot = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE).ok();
+        }
+        slot.clone()
+    });
+    let Some(bus) = bus else {
+        return;
+    };
+    let props = glib::VariantDict::new(None);
+    props.insert("count", total);
+    props.insert("count-visible", total > 0);
+    let params = glib::Variant::tuple_from_iter([LAUNCHER_APP_URI.to_variant(), props.end()]);
+    if let Err(e) = bus.emit_signal(
+        None,
+        "/dev/linegtk/LineGtk",
+        "com.canonical.Unity.LauncherEntry",
+        "Update",
+        Some(&params),
+    ) {
+        tracing::warn!("launcher badge update failed: {e}");
+    }
+}
+
 fn refresh_tray_menu(state: &AppState) {
+    sync_launcher_badge(state);
     let tray = state.tray.borrow();
     let Some(ctl) = tray.as_ref() else {
         return;

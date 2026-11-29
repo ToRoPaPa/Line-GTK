@@ -591,7 +591,6 @@ async function decorateSenders(messages: Json[]): Promise<Json[]> {
 /** chatMid -> last fetch time; read ranges are re-queried at most every 20 s. */
 const readStateFetchedAt = new Map<string, number>();
 const READ_STATE_MIN_INTERVAL_MS = 20_000;
-const readStateShapeLogged = new Set<string>();
 
 /**
  * Ask LINE how far each member has read in `chatMid` and emit
@@ -609,21 +608,6 @@ async function emitReadState(chatMid: string) {
     });
     const me = myMid();
     const readers: Record<string, string> = {};
-    if (!readStateShapeLogged.has(chatMid[0] ?? "")) {
-      readStateShapeLogged.add(chatMid[0] ?? "");
-      console.error(
-        "[read_state] sample:",
-        JSON.stringify(
-          result,
-          (_k, v) =>
-            typeof v === "bigint"
-              ? v.toString()
-              : v instanceof Map
-              ? { __map: Object.fromEntries(v) }
-              : v,
-        )?.slice(0, 600),
-      );
-    }
     // linejs' thrift decoding may hand back plain objects, Maps, a single
     // entry or a list of entries — accept all of them.
     const pairs = (v: unknown): Array<[string, unknown]> =>
@@ -663,9 +647,6 @@ async function emitReadState(chatMid: string) {
         if (best !== null && best > 0n) readers[userMid] = best.toString();
       }
     }
-    console.error(
-      `[read_state] ${chatMid}: ${Object.keys(readers).length} reader(s)`,
-    );
     emitEvent("read_state", { chatMid, readers });
   } catch (e) {
     console.error("[read_state]", chatMid, e instanceof Error ? e.message : e);
@@ -1379,22 +1360,27 @@ async function hydratePreviews(chats: ChatRow[]) {
     .slice(0, PREVIEW_TOP);
   if (!need.length) return;
 
+  // Refresh missing cursors with ONE getMessageBoxes call for the whole batch
+  // (previously each chat without a cursor issued its own identical call).
+  if (need.some((c) => !boxCursor.has(c.mid))) {
+    try {
+      const boxes = await client.base.talk.getMessageBoxes({
+        messageBoxListRequest: {},
+      });
+      if (!client || workGen !== gen) return;
+      for (const box of boxes.messageBoxes ?? []) {
+        const mid = String(box.id ?? "");
+        storeBoxCursor(mid, box.lastDeliveredMessageId);
+      }
+    } catch (e) {
+      console.error("[hydratePreviews boxes]", e);
+    }
+  }
+
   await mapPool(need, PREVIEW_CONCURRENCY, async (c) => {
     if (!client || !stdoutAlive || workGen !== gen) return;
     try {
-      let cursor = boxCursor.get(c.mid);
-      if (!cursor) {
-        // refresh cursors cheaply only when missing
-        const boxes = await client.base.talk.getMessageBoxes({
-          messageBoxListRequest: {},
-        });
-        if (!client || workGen !== gen) return;
-        for (const box of boxes.messageBoxes ?? []) {
-          const mid = String(box.id ?? "");
-          storeBoxCursor(mid, box.lastDeliveredMessageId);
-        }
-        cursor = boxCursor.get(c.mid);
-      }
+      const cursor = boxCursor.get(c.mid);
       if (!cursor) return;
 
       const messages = await client.base.talk.getPreviousMessagesV2WithRequest({
@@ -2150,15 +2136,11 @@ if (needsAndroidRelogin) {
       storage,
       legy: LINE_LEGY,
     });
-    console.error("[boot] token login ok, device=" + device);
     await saveAuth(client.authToken, device);
     const profile = await client.getMyProfile();
-    console.error("[boot] getMyProfile ok");
     patchE2eeGuards();
     listener.start();
-    console.error("[boot] listener started");
     const payload = await myProfilePayload(profile);
-    console.error("[boot] profile payload ready");
     emitEvent("session", payload);
   } catch (e) {
     console.error("[boot restore]", e);

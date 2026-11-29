@@ -600,13 +600,13 @@ pub fn load_css() {
             background: @window_bg_color;
         }
         .line-app-brand {
-            margin-start: 4px;
+            margin-left: 4px;
         }
         .line-app-brand-label {
             font-weight: 600;
         }
         .line-app-brand-icon {
-            margin-end: 0;
+            margin-right: 0;
         }
         .line-sidebar {
             background: alpha(@window_bg_color, 0.96);
@@ -686,7 +686,6 @@ pub fn load_css() {
         }
         .line-title-avatar {
             border-radius: 999px;
-            overflow: hidden;
             min-width: 26px;
             min-height: 26px;
             background: alpha(@borders, 0.35);
@@ -696,7 +695,6 @@ pub fn load_css() {
         }
         .line-avatar-frame {
             border-radius: 999px;
-            overflow: hidden;
             min-width: 48px;
             min-height: 48px;
             background: alpha(@borders, 0.35);
@@ -723,7 +721,6 @@ pub fn load_css() {
         }
         .line-call-avatar {
             border-radius: 999px;
-            overflow: hidden;
             min-width: 96px;
             min-height: 96px;
             background: alpha(@accent_bg_color, 0.35);
@@ -743,7 +740,6 @@ pub fn load_css() {
         }
         .line-voice-card {
             min-width: 180px;
-            max-width: min(340px, 78%);
             padding: 2px 0;
         }
         .line-voice-play {
@@ -897,7 +893,6 @@ pub fn load_css() {
         .line-chat-preview { opacity: 0.72; font-size: 0.85em; }
         .line-bubble-image {
             border-radius: 12px;
-            max-width: min(420px, 72%);
         }
         .line-bubble-sticker {
             background: transparent;
@@ -906,7 +901,6 @@ pub fn load_css() {
             box-shadow: none;
             padding: 0;
             margin: 0;
-            max-width: min(160px, 56%);
         }
         .line-bubble-sticker .line-bubble-image,
         .line-sticker-image {
@@ -915,7 +909,6 @@ pub fn load_css() {
             border: none;
             box-shadow: none;
             border-radius: 0;
-            max-width: 160px;
         }
         .line-flex-card {
             border-radius: 12px;
@@ -923,7 +916,6 @@ pub fn load_css() {
             background: alpha(@card_bg_color, 0.98);
             border: 1px solid alpha(@borders, 0.55);
             min-width: 180px;
-            max-width: min(420px, 72%);
         }
         .line-flex-title { font-weight: 700; }
         .line-flex-action { margin-top: 4px; }
@@ -960,7 +952,6 @@ pub fn load_css() {
             border-radius: 16px;
             padding: 8px 12px;
             box-shadow: 0 1px 2px alpha(@window_fg_color, 0.08);
-            max-width: min(480px, 72%);
         }
         .line-bubble-in {
             background: alpha(@card_bg_color, 0.97);
@@ -1093,7 +1084,6 @@ pub fn load_css() {
             padding: 0 14px;
         }
         .line-composer-narrow {
-            spacing: 4px;
         }
         .line-composer-narrow .line-send-btn {
             min-width: 34px;
