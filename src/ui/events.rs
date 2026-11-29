@@ -248,7 +248,11 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
             apply_chats(state, chats, cached);
         }
         ProtocolEvent::Messages { chat_mid, messages } => {
-            if state.current_chat.borrow().as_deref() == Some(chat_mid.as_str()) {
+            // Skip identical refreshes (cache -> network with no new messages)
+            // so the thread isn't cleared and redrawn for nothing.
+            if state.current_chat.borrow().as_deref() == Some(chat_mid.as_str())
+                && !same_message_list(state, &chat_mid, &messages)
+            {
                 apply_messages(state, messages);
             }
         }
@@ -427,7 +431,11 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
                     }
                     match prog.as_str() {
                         "loading" => {
-                            if state.message_list.first_child().is_none() {
+                            // Cached rows are appended in idle chunks, so the list can
+                            // still be empty here although messages are on their way.
+                            let showing_list = state.msg_stack.visible_child_name().as_deref()
+                                == Some("list");
+                            if !showing_list && state.message_list.first_child().is_none() {
                                 set_msg_state(state, "loading", None);
                             } else {
                                 state.chat_subtitle.set_text(&crate::i18n::t("refreshing"));
