@@ -5,6 +5,7 @@
 
 import { Client, loginWithAuthToken, TalkMessage } from "@evex/linejs";
 import { FileStorage } from "@evex/linejs/storage";
+import { Buffer } from "node:buffer";
 import { fromFileUrl, join } from "@std/path";
 import { atomicWriteJson, ensurePrivateDir } from "./storage.ts";
 import { AuthStore, LineDevice } from "./auth.ts";
@@ -19,6 +20,7 @@ import { createCommandService } from "./commands.ts";
 import { createListener } from "./listener.ts";
 import { createMessageView } from "./message_view.ts";
 import { createRichText, type TextSegment } from "./rich_text.ts";
+import { isClampedScalar, x25519Unclamped } from "./x25519_raw.ts";
 
 type Json = Record<string, unknown>;
 
@@ -448,6 +450,30 @@ async function fromRawTalkSafe(raw: unknown): Promise<TalkMessage> {
   );
 }
 
+/** Sender/receiver key ids of a sealed message, for logs (no content). */
+function chunkKeyIds(msg: Record<string, unknown>): string {
+  try {
+    const ch = (msg.chunks ?? []) as unknown[];
+    const kid = (c: unknown) => {
+      const b = c instanceof Uint8Array
+        ? c
+        : typeof c === "string"
+        ? Uint8Array.from(atob(c), (x) => x.charCodeAt(0))
+        : null;
+      return b && b.length >= 4
+        ? new DataView(b.buffer, b.byteOffset, b.byteLength).getInt32(
+          b.length - 4,
+        )
+        : "?";
+    };
+    return `(to ${String(msg.to ?? "").slice(0, 8)} sender key ${
+      kid(ch[3])
+    } receiver key ${kid(ch[4])})`;
+  } catch {
+    return "";
+  }
+}
+
 const e2eeFailReasons = new Set<string>();
 
 function patchE2eeGuards() {
@@ -456,7 +482,157 @@ function patchE2eeGuards() {
     decryptE2EEMessage: (
       m: Record<string, unknown>,
     ) => Promise<Record<string, unknown>>;
+    getE2EELocalPublicKey: (
+      mid: string,
+      keyId?: string | number,
+    ) => Promise<unknown>;
+    generateSharedSecret: (priv: Uint8Array, pub: Uint8Array) => Uint8Array;
+    decryptE2EEMessageV2: (...args: unknown[]) => unknown;
+    tryRegisterE2EEGroupKey: (chatMid: string) => Promise<never>;
   };
+  const talk = client.base.talk as unknown as {
+    getE2EEPublicKey: (
+      req: { mid: string; keyVersion: number; keyId: number },
+    ) => Promise<Record<string, unknown>>;
+    getE2EEGroupSharedKey: (
+      req: Record<string, unknown>,
+    ) => Promise<Record<string, unknown>>;
+  };
+
+  // linejs#301: tryRegisterE2EEGroupKey makes the group key from raw random
+  // bytes. The LINE apps run X25519 on the raw scalar while linejs clamps
+  // it, so for such a key every LINE app (this account's phone and PC
+  // included) derives other message keys than we do. Keys made by the LINE
+  // apps are already clamped. Never create group keys here: the LINE app
+  // makes one as soon as someone sends from it.
+  e2ee.tryRegisterE2EEGroupKey = (chatMid: string) => {
+    console.error(
+      "[e2ee] refused to register a group key for",
+      chatMid.slice(0, 8),
+    );
+    return Promise.reject(
+      new Error(
+        "E2EE_GROUP_KEY_MISSING: this group has no usable encryption key yet; send one message from the LINE app first",
+      ),
+    );
+  };
+
+  // Use the LINE apps' X25519 convention for group keys (see x25519_raw.ts).
+  // User keys keep RFC X25519, which is what their public keys were made
+  // with; for clamped keys both conventions agree anyway.
+  const groupPrivKeys = new Set<string>();
+  let forceRfcX25519 = false;
+  const origShared = e2ee.generateSharedSecret.bind(e2ee);
+  e2ee.generateSharedSecret = (priv, pub) => {
+    const scalar = Uint8Array.from(priv);
+    if (
+      !forceRfcX25519 && !isClampedScalar(scalar) &&
+      groupPrivKeys.has(Buffer.from(scalar).toString("base64"))
+    ) {
+      return x25519Unclamped(scalar, Uint8Array.from(pub));
+    }
+    return origShared(priv, pub);
+  };
+  // Messages this client sealed under such a key before the fix used RFC
+  // X25519; retry those that way so they stay readable here. Synchronous,
+  // so the flag cannot leak into another message.
+  const origV2 = e2ee.decryptE2EEMessageV2.bind(e2ee);
+  e2ee.decryptE2EEMessageV2 = (...args: unknown[]) => {
+    try {
+      return origV2(...args);
+    } catch (e) {
+      const privK = args[3];
+      if (
+        !(privK instanceof Uint8Array) ||
+        isClampedScalar(Uint8Array.from(privK))
+      ) {
+        throw e;
+      }
+      forceRfcX25519 = true;
+      try {
+        return origV2(...args);
+      } finally {
+        forceRfcX25519 = false;
+      }
+    }
+  };
+
+  // linejs only asks for a contact's *current* public key, so anything
+  // sealed with a key they have since rotated (new phone, reinstall) fails
+  // with "No E2EEKey". LINE still serves older keys by id; fetch that one.
+  const publicKeyInflight = new Map<string, Promise<Record<string, unknown>>>();
+  const origLocalKey = e2ee.getE2EELocalPublicKey.bind(e2ee);
+  e2ee.getE2EELocalPublicKey = async (mid, keyId) => {
+    try {
+      const res = await origLocalKey(mid, keyId);
+      const priv = (res as { privKey?: unknown } | null)?.privKey;
+      if (!mid.startsWith("u") && typeof priv === "string") {
+        groupPrivKeys.add(priv);
+      }
+      return res;
+    } catch (e) {
+      const noKey = e instanceof Error && /No E2EEKey|not found on/.test(
+        `${(e as { type?: string }).type ?? ""} ${e.message}`,
+      );
+      if (!mid.startsWith("u") || !noKey || keyId === undefined) throw e;
+      const pk = `${mid}:${keyId}`;
+      let pending = publicKeyInflight.get(pk);
+      if (!pending) {
+        pending = talk.getE2EEPublicKey({
+          mid,
+          keyVersion: 1,
+          keyId: Number(keyId),
+        }).finally(() => publicKeyInflight.delete(pk));
+        publicKeyInflight.set(pk, pending);
+      }
+      const res = await pending;
+      const raw = res?.keyData ?? res?.["4"] ?? res?.["3"];
+      const buf = raw instanceof Uint8Array
+        ? Buffer.from(raw)
+        : typeof raw === "string"
+        ? Buffer.from(raw, "base64")
+        : null;
+      const gotId = Number(res?.keyId ?? res?.["2"]);
+      if (!buf || buf.length !== 32 || (gotId && gotId !== Number(keyId))) {
+        console.error(
+          "[e2ee] old public key lookup failed",
+          mid.slice(0, 8),
+          keyId,
+        );
+        throw e;
+      }
+      await client!.base.storage.set(
+        `e2eePublicKeys:${mid}:${keyId}`,
+        buf.toString("base64"),
+      );
+      return buf;
+    }
+  };
+
+  // linejs decrypts a page of messages in parallel, so every message sealed
+  // with the same group key asks the server for it at once. Share one
+  // in-flight request per key, and note who made each key (ids only).
+  const groupKeyInflight = new Map<string, Promise<Record<string, unknown>>>();
+  const origById = talk.getE2EEGroupSharedKey.bind(talk);
+  talk.getE2EEGroupSharedKey = (req) => {
+    const k = `${req.chatMid}:${req.groupKeyId}`;
+    let p = groupKeyInflight.get(k);
+    if (!p) {
+      p = origById(req).then((res) => {
+        console.error(
+          "[e2ee] group key",
+          String(req.chatMid ?? "").slice(0, 8),
+          res.groupKeyId,
+          "by",
+          String(res.creator ?? "").slice(0, 8),
+        );
+        return res;
+      }).finally(() => groupKeyInflight.delete(k));
+      groupKeyInflight.set(k, p);
+    }
+    return p;
+  };
+
   const orig = e2ee.decryptE2EEMessage.bind(e2ee);
   e2ee.decryptE2EEMessage = async (messageObj) => {
     const msg = normalizeRaw(messageObj);
@@ -465,7 +641,9 @@ function patchE2eeGuards() {
     } catch (e) {
       // Messages sealed with a key this device never received fail one by
       // one; log each distinct reason once instead of a stack per message.
-      const reason = e instanceof Error ? e.message : String(e);
+      const reason = `${e instanceof Error ? e.message : String(e)} ${
+        chunkKeyIds(msg)
+      }`;
       if (!e2eeFailReasons.has(reason)) {
         e2eeFailReasons.add(reason);
         console.error("[e2ee decrypt fallback]", reason);
@@ -586,7 +764,9 @@ async function decorateSenders(messages: Json[]): Promise<Json[]> {
   const info = new Map<string, { name: string; avatarPath: string | null }>();
   await mapPool([...need], 3, async (mid) => {
     let c = contactIndex.get(mid);
-    if ((!c?.name || c.name === mid) && !senderLookupFailed.has(mid) && client) {
+    if (
+      (!c?.name || c.name === mid) && !senderLookupFailed.has(mid) && client
+    ) {
       c = await resolveContactInfo(mid);
       if (!c.name || c.name === mid) senderLookupFailed.add(mid);
     }
@@ -601,9 +781,7 @@ async function decorateSenders(messages: Json[]): Promise<Json[]> {
   });
   return messages.map((m) => {
     const i = info.get(String(m.from ?? ""));
-    return i
-      ? { ...m, senderName: i.name, senderAvatarPath: i.avatarPath }
-      : m;
+    return i ? { ...m, senderName: i.name, senderAvatarPath: i.avatarPath } : m;
   });
 }
 
@@ -1070,6 +1248,9 @@ async function summarizeTalkMessage(
     stickerPackageId: stkPkg || null,
     flex,
     segments,
+    // Still sealed: Letter Sealing chunks present but no text came out.
+    undecryptable: contentType === "NONE" && !text &&
+      ((tm.raw as { chunks?: unknown[] }).chunks?.length ?? 0) > 0,
     durationMs: meta.DURATION ? Number(meta.DURATION) : null,
     needsMedia: (contentType === "IMAGE" || contentType === "VIDEO" ||
         contentType === "STICKER")
@@ -1566,7 +1747,8 @@ async function resolveContactInfo(mid: string): Promise<{
       }
       return info;
     } catch {
-      return cached ?? { name: mid, picturePath: null, kind: "group", muted: false };
+      return cached ??
+        { name: mid, picturePath: null, kind: "group", muted: false };
     }
   }
   try {
@@ -2207,3 +2389,12 @@ for await (const chunk of Deno.stdin.readable) {
     }
   }
 }
+
+// stdin closes when the UI exits or crashes. The push listener and timers
+// would otherwise keep this process (and its LINE session) alive as an
+// orphan, so leave explicitly.
+console.error("[sidecar] stdin closed, exiting");
+try {
+  listener.stop();
+} catch { /* ignore */ }
+Deno.exit(0);

@@ -226,11 +226,12 @@ pub(super) fn append_message(state: &AppState, msg: &MessageInfo, live: bool) {
             bubble.append(&label);
             append_link_chips(state, &bubble, &msg.text);
         } else if !has_image && !waiting_visual {
-            // Plain text (contentType NONE) with no body means Letter Sealing
-            // decryption failed: the message was sealed with an older key this
-            // device never received (sent before this login).
-            let fallback = if msg.content_type.is_empty() || msg.content_type == "NONE" {
+            // A sealed message we could not decrypt, or an empty plain one
+            // (e.g. unsent or system messages) that has nothing to show.
+            let fallback = if msg.undecryptable {
                 crate::i18n::t("e2ee_unavailable")
+            } else if msg.content_type.is_empty() || msg.content_type == "NONE" {
+                crate::i18n::t("message_unavailable")
             } else {
                 format!("({})", msg.content_type.to_lowercase())
             };
@@ -1035,6 +1036,7 @@ pub(super) fn attach_audio_to_slot(state: &AppState, message_id: &str, path: &st
         segments: None,
         sender_name: None,
         sender_avatar_path: None,
+        undecryptable: false,
     };
     append_voice_card(state, &bubble, &msg, true);
 }

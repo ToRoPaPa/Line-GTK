@@ -142,6 +142,9 @@ pub struct MessageInfo {
     pub sender_name: Option<String>,
     #[serde(rename = "senderAvatarPath", default)]
     pub sender_avatar_path: Option<String>,
+    /// Letter Sealing message this device could not decrypt.
+    #[serde(default)]
+    pub undecryptable: bool,
 }
 
 #[derive(Debug, Clone)]

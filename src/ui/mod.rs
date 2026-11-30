@@ -1061,11 +1061,15 @@ fn send_current(state: &AppState) {
                     segments: None,
                     sender_name: None,
                     sender_avatar_path: None,
+                    undecryptable: false,
                 },
             );
             state.composer.set_text("");
             dismiss_new_marker(state);
             pin_messages_to_latest(state);
+        }
+        Err(e) if e.to_string().contains("E2EE_GROUP_KEY_MISSING") => {
+            toast(state, &crate::i18n::t("e2ee_group_key_missing"))
         }
         Err(e) => toast(
             state,
