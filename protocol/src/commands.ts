@@ -310,9 +310,15 @@ export function createCommandService(runtime: CommandRuntime) {
           const mid = String(box.id ?? "");
           if (!mid) continue;
           storeBoxCursor(mid, box.lastDeliveredMessageId);
-          const prevPreview = chatCache?.chats.find((x) =>
-            x.mid === mid
-          )?.preview ?? "";
+          const prevRow = chatCache?.chats.find((x) => x.mid === mid);
+          const activity = Number(
+            box.lastDeliveredMessageId?.deliveredTime ?? 0,
+          );
+          // New activity since the cached row (e.g. messages that arrived
+          // while asleep): drop the stale preview so hydratePreviews refetches.
+          const prevPreview = prevRow && activity > prevRow.lastActivity
+            ? ""
+            : prevRow?.preview ?? "";
           byMid.set(mid, {
             mid,
             name: contactIndex.get(mid)?.name || mid,

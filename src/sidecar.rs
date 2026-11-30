@@ -253,6 +253,18 @@ impl Sidecar {
         self.request("list_chats", Some(json!({ "force": false })))
     }
 
+    /// Bypass caches (used after a reconnect to pick up missed messages).
+    pub fn list_chats_force(&self) -> Result<u64> {
+        self.request("list_chats", Some(json!({ "force": true })))
+    }
+
+    pub fn fetch_messages_force(&self, chat_mid: &str, limit: u32) -> Result<u64> {
+        self.request(
+            "fetch_messages",
+            Some(json!({ "chatMid": chat_mid, "limit": limit, "force": true })),
+        )
+    }
+
     pub fn fetch_messages(&self, chat_mid: &str, limit: u32) -> Result<u64> {
         self.request(
             "fetch_messages",
@@ -555,6 +567,7 @@ fn read_loop<R: std::io::Read>(
                                 .to_string(),
                         },
                         "listening" => ProtocolEvent::Listening,
+                        "resynced" => ProtocolEvent::Resynced,
                         "listen_down" => ProtocolEvent::ListenDown {
                             retry_in_ms: resp
                                 .extra

@@ -167,6 +167,8 @@ pub enum ProtocolEvent {
         pin: String,
     },
     Listening,
+    /// Push re-opened after a gap: refresh chats and the open thread.
+    Resynced,
     /// Push listener dropped; the sidecar retries after `retry_in_ms`.
     ListenDown {
         retry_in_ms: u64,

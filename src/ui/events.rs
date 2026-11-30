@@ -86,6 +86,21 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
             state.status.set_text(&crate::i18n::t("live"));
             sync_discord_rpc(state);
         }
+        ProtocolEvent::Resynced => {
+            tracing::info!("push reconnected — refreshing chats and open thread");
+            if let Ok(id) = state.sidecar.list_chats_force() {
+                state.pending.borrow_mut().insert(id, Pending::ListChats);
+            }
+            let current = state.current_chat.borrow().clone();
+            if let Some(chat_mid) = current
+                && let Ok(id) = state.sidecar.fetch_messages_force(&chat_mid, 40)
+            {
+                state
+                    .pending
+                    .borrow_mut()
+                    .insert(id, Pending::FetchMessages { chat_mid });
+            }
+        }
         ProtocolEvent::ListenDown { retry_in_ms } => {
             let secs = retry_in_ms.div_ceil(1000).to_string();
             state

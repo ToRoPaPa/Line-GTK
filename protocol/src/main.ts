@@ -302,6 +302,16 @@ const listener = createListener({
   hydrateLiveMedia,
   upsertChatFromContact,
   decorateMessages: decorateSenders,
+  onReconnected: () => {
+    // Give the new push connection a moment, then refresh from the server.
+    setTimeout(() => {
+      if (!client || !stdoutAlive) return;
+      msgCache.clear();
+      readStateFetchedAt.clear();
+      // The UI answers with forced list_chats / fetch_messages requests.
+      emitEvent("resynced");
+    }, 1500);
+  },
   emitEvent,
 });
 

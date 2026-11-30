@@ -23,6 +23,8 @@ export type ListenerRuntime = {
     chatMid: string,
   ) => Promise<void>;
   upsertChatFromContact: (mid: string) => Promise<void>;
+  /** Called after the push loop is re-opened (not on the first start). */
+  onReconnected: () => void;
   /** Adds sender name / avatar for group messages. */
   decorateMessages: (messages: Json[]) => Promise<Json[]>;
   emitEvent: (event: string, payload?: Json) => void;
@@ -50,6 +52,7 @@ export function createListener(runtime: ListenerRuntime) {
   let backoffMs = BACKOFF_MIN_MS;
   let startedAt = 0;
   let stopped = true;
+  let openedOnce = false;
 
   function attachHandlers(client: Client) {
     if (wired.has(client)) return;
@@ -137,6 +140,11 @@ export function createListener(runtime: ListenerRuntime) {
     runtime.setListening(true);
     client.listen({ talk: true, square: false, signal: abort.signal });
     emitEvent("listening");
+    // After a long gap LINE answers the push sync with a full-sync marker and
+    // linejs just jumps the revision, so missed messages never arrive as
+    // events. Re-sync chats/messages explicitly on every reconnect.
+    if (openedOnce) runtime.onReconnected();
+    openedOnce = true;
   }
 
   function closePush() {
@@ -188,6 +196,7 @@ export function createListener(runtime: ListenerRuntime) {
 
   function stopListen() {
     stopped = true;
+    openedOnce = false;
     clearTimer();
     closePush();
     backoffMs = BACKOFF_MIN_MS;
