@@ -340,6 +340,7 @@
   "line_version_subtitle": "App version reported to LINE at login. Change only if LINE asks to upgrade.",
   "line_version_invalid": "Version must look like 26.6.2",
   "line_version_saved": "Saved. Restarting protocol engine…",
+  "e2ee_unavailable": "Unable to display (encrypted before this login)",
   "unknown_member": "Member",
   "clock_am": "AM",
   "clock_pm": "PM",

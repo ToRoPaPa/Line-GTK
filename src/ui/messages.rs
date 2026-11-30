@@ -226,15 +226,19 @@ pub(super) fn append_message(state: &AppState, msg: &MessageInfo, live: bool) {
             bubble.append(&label);
             append_link_chips(state, &bubble, &msg.text);
         } else if !has_image && !waiting_visual {
-            let fallback = if msg.content_type.is_empty() {
-                "(message)".to_string()
+            // Plain text (contentType NONE) with no body means Letter Sealing
+            // decryption failed: the message was sealed with an older key this
+            // device never received (sent before this login).
+            let fallback = if msg.content_type.is_empty() || msg.content_type == "NONE" {
+                crate::i18n::t("e2ee_unavailable")
             } else {
                 format!("({})", msg.content_type.to_lowercase())
             };
             let label = gtk::Label::builder()
                 .label(&fallback)
                 .xalign(0.0)
-                .css_classes(["dim-label"])
+                .wrap(true)
+                .css_classes(["dim-label", "line-e2ee-unavailable"])
                 .build();
             bubble.append(&label);
         }

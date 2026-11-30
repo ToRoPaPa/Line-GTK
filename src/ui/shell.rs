@@ -922,7 +922,8 @@ pub fn load_css() {
         .line-link-chip { margin-top: 4px; }
         textview.line-sticon-text, textview.line-sticon-text text { background: transparent; color: inherit; }
         .line-link-card { padding: 8px; }
-        .line-sender-name { font-size: 0.85em; opacity: 0.75; margin-left: 4px; }
+        .line-e2ee-unavailable { font-style: italic; font-size: 0.92em; }
+.line-sender-name { font-size: 0.85em; opacity: 0.75; margin-left: 4px; }
         .line-link-image { border-radius: 8px; }
         .line-unread {
             background: #06c755;

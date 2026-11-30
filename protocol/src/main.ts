@@ -448,6 +448,8 @@ async function fromRawTalkSafe(raw: unknown): Promise<TalkMessage> {
   );
 }
 
+const e2eeFailReasons = new Set<string>();
+
 function patchE2eeGuards() {
   if (!client) return;
   const e2ee = client.base.e2ee as unknown as {
@@ -461,7 +463,13 @@ function patchE2eeGuards() {
     try {
       return await orig(msg);
     } catch (e) {
-      console.error("[e2ee decrypt fallback]", e);
+      // Messages sealed with a key this device never received fail one by
+      // one; log each distinct reason once instead of a stack per message.
+      const reason = e instanceof Error ? e.message : String(e);
+      if (!e2eeFailReasons.has(reason)) {
+        e2eeFailReasons.add(reason);
+        console.error("[e2ee decrypt fallback]", reason);
+      }
       return msg;
     }
   };
