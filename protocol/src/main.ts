@@ -1548,17 +1548,63 @@ async function hydrateMedia(
   await mapPool(rest, MEDIA_CONCURRENCY, (m) => work(m));
 }
 
-async function hydratePreviews(chats: ChatRow[]) {
+async function hydratePreviews(
+  chats: ChatRow[],
+  lastMessages?: Map<string, unknown>,
+) {
   if (!client || !stdoutAlive) return;
   const gen = workGen;
-  const need = chats
-    .filter((c) => {
-      const L = previewLang();
-      return c.lastActivity > 0 &&
-        (!c.preview || c.preview === "Tap to open" || c.preview === L.tap);
-    })
-    .slice(0, PREVIEW_TOP);
-  if (!need.length) return;
+  const L = previewLang();
+  const placeholder = (p: string) =>
+    !p || p === "Tap to open" || p === L.tap ||
+    // An earlier undecryptable message; worth one more try when the box
+    // already handed us the message (no extra request).
+    p === `${L.you}: ${L.message}` || p === `${L.they}: ${L.message}`;
+  const missing = chats.filter((c) =>
+    c.lastActivity > 0 &&
+    (lastMessages?.has(c.mid) ? placeholder(c.preview) : (
+      !c.preview || c.preview === "Tap to open" || c.preview === L.tap
+    ))
+  );
+
+  const setPreview = (c: ChatRow, preview: string) => {
+    c.preview = preview;
+    if (chatCache) {
+      const row = chatCache.chats.find((x) => x.mid === c.mid);
+      if (row) row.preview = preview;
+    }
+    emitEvent("chat_preview", {
+      mid: c.mid,
+      preview,
+      lastActivity: c.lastActivity,
+    });
+  };
+
+  // Boxes from getMessageBoxes already carry their last message: decode
+  // those directly (only an uncached E2EE key may cost a request).
+  const fromBox = missing.filter((c) => lastMessages?.has(c.mid));
+  await mapPool(fromBox, PREVIEW_CONCURRENCY, async (c) => {
+    if (!client || !stdoutAlive || workGen !== gen) return;
+    try {
+      const summary = await summarizeRawMessage(
+        lastMessages!.get(c.mid) as Parameters<typeof summarizeRawMessage>[0],
+        { withMedia: false },
+      );
+      if (workGen !== gen || !stdoutAlive) return;
+      setPreview(c, previewLine(summary));
+    } catch (e) {
+      console.error("[hydratePreviews box]", c.mid, e);
+    }
+  });
+
+  const need = missing.filter((c) => !lastMessages?.has(c.mid)).slice(
+    0,
+    PREVIEW_TOP,
+  );
+  if (!need.length) {
+    if (fromBox.length) await saveChatCacheQuietly();
+    return;
+  }
 
   // Refresh missing cursors with ONE getMessageBoxes call for the whole batch
   // (previously each chat without a cursor issued its own identical call).
@@ -1595,39 +1641,30 @@ async function hydratePreviews(chats: ChatRow[]) {
       });
       if (!client || workGen !== gen || !stdoutAlive) return;
       const raw = messages?.[messages.length - 1] ?? messages?.[0];
-      if (!raw) return;
+      if (!raw) {
+        // Nothing retrievable (e.g. LINE system notices): say so instead of
+        // leaving the row on "loading" forever.
+        setPreview(c, L.empty);
+        return;
+      }
       const summary = await summarizeRawMessage(raw, { withMedia: false });
       if (workGen !== gen || !stdoutAlive) return;
-      const preview = previewLine(summary);
-      c.preview = preview;
-      if (chatCache) {
-        const row = chatCache.chats.find((x) => x.mid === c.mid);
-        if (row) row.preview = preview;
-      }
-      emitEvent("chat_preview", {
-        mid: c.mid,
-        preview,
-        lastActivity: c.lastActivity,
-      });
+      setPreview(c, previewLine(summary));
     } catch (e) {
       console.error("[hydratePreviews]", c.mid, e);
-      if (!c.preview) {
-        c.preview = previewLang().tap;
-        emitEvent("chat_preview", {
-          mid: c.mid,
-          preview: c.preview,
-          lastActivity: c.lastActivity,
-        });
-      }
+      if (!c.preview) setPreview(c, L.tap);
     }
   });
 
-  if (chatCache) {
-    try {
-      await atomicWriteJson(chatCachePath, chatCache);
-    } catch (error) {
-      console.error("[chat-preview-cache]", error);
-    }
+  await saveChatCacheQuietly();
+}
+
+async function saveChatCacheQuietly() {
+  if (!chatCache) return;
+  try {
+    await atomicWriteJson(chatCachePath, chatCache);
+  } catch (error) {
+    console.error("[chat-preview-cache]", error);
   }
 }
 

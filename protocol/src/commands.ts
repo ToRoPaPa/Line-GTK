@@ -59,7 +59,10 @@ export type CommandRuntime = {
   loadDiskContacts: () => Promise<void>;
   refreshContactIndex: (force?: boolean) => Promise<void>;
   hydrateAvatars: (chats: ChatRow[]) => Promise<void>;
-  hydratePreviews: (chats: ChatRow[]) => Promise<void>;
+  hydratePreviews: (
+    chats: ChatRow[],
+    lastMessages?: Map<string, unknown>,
+  ) => Promise<void>;
   resolveContactInfo: (mid: string) => Promise<{
     name: string;
     picturePath: string | null;
@@ -307,16 +310,21 @@ export function createCommandService(runtime: CommandRuntime) {
       emitEvent("progress", { scope: "chats", state: "loading" });
 
       const byMid = new Map<string, ChatRow>();
+      // Last message of each box, returned by the same getMessageBoxes call,
+      // so previews need no extra request per chat.
+      const lastMessages = new Map<string, unknown>();
 
       // 1) Recent boxes (cheap + ordering)
       try {
         const boxes = await client!.base.talk.getMessageBoxes({
-          messageBoxListRequest: {},
+          messageBoxListRequest: { lastMessagesPerMessageBoxCount: 1 },
         });
         for (const box of boxes.messageBoxes ?? []) {
           const mid = String(box.id ?? "");
           if (!mid) continue;
           storeBoxCursor(mid, box.lastDeliveredMessageId);
+          const last = box.lastMessages?.[box.lastMessages.length - 1];
+          if (last) lastMessages.set(mid, last);
           const prevRow = chatCache?.chats.find((x) => x.mid === mid);
           const activity = Number(
             box.lastDeliveredMessageId?.deliveredTime ?? 0,
@@ -483,7 +491,7 @@ export function createCommandService(runtime: CommandRuntime) {
 
       // Background fills — CDN avatars + last-message previews (throttled)
       hydrateAvatars(chats);
-      hydratePreviews(chats);
+      hydratePreviews(chats, lastMessages);
     });
   }
 

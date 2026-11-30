@@ -54,6 +54,7 @@ export function createMessageView(runtime: MessageViewRuntime) {
         flex: "Flex 訊息",
         message: "訊息",
         tap: "點一下開啟",
+        empty: "沒有可顯示的訊息",
       };
     }
     const th = code === "th" || code === "thai";
@@ -69,6 +70,7 @@ export function createMessageView(runtime: MessageViewRuntime) {
         flex: "ข้อความ Flex",
         message: "ข้อความ",
         tap: "แตะเพื่อเปิด",
+        empty: "ไม่มีข้อความที่แสดงได้",
       }
       : {
         you: "You",
@@ -81,6 +83,7 @@ export function createMessageView(runtime: MessageViewRuntime) {
         flex: "Flex message",
         message: "Message",
         tap: "Tap to open",
+        empty: "No messages to show",
       };
   }
 
