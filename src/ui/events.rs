@@ -154,7 +154,8 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
             handle_call_state(state, &peer, &call_state, error.as_deref());
         }
         ProtocolEvent::Message(msg) => {
-            let peer = if msg.mine {
+            // Group/room messages belong to the group (`to`), not the sender.
+            let peer = if msg.mine || is_group_mid(&msg.to) {
                 msg.to.clone()
             } else {
                 msg.from.clone()

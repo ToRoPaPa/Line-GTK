@@ -346,6 +346,7 @@ const commands = createCommandService({
   refreshContactIndex,
   hydrateAvatars,
   hydratePreviews,
+  resolveContactInfo,
   bumpMediaEpoch,
   loadDiskMessages,
   saveDiskMessages,
@@ -1541,6 +1542,25 @@ async function resolveContactInfo(mid: string): Promise<{
       muted: false,
     };
   }
+  if (isGroupMid(mid)) {
+    try {
+      const chat = await client.getChat(mid);
+      const raw = chat.raw as unknown as { picturePath?: string };
+      const info = {
+        name: chat.name || mid,
+        picturePath: raw?.picturePath ?? null,
+        kind: "group",
+        muted: cached?.muted ?? false,
+      };
+      if (info.name !== mid) {
+        contactIndex.set(mid, info);
+        await saveDiskContacts();
+      }
+      return info;
+    } catch {
+      return cached ?? { name: mid, picturePath: null, kind: "group", muted: false };
+    }
+  }
   try {
     const c = await client.base.talk.getContact({ mid });
     const type = String(c.type ?? "");
@@ -1564,7 +1584,9 @@ async function resolveContactInfo(mid: string): Promise<{
 }
 
 async function upsertChatFromMessage(message: Json) {
-  const peer = message.mine ? String(message.to) : String(message.from);
+  // Group/room messages belong to the group (`to`), not the sender.
+  const to = String(message.to ?? "");
+  const peer = isGroupMid(to) || message.mine ? to : String(message.from);
   if (!peer) return;
   const preview = previewLine(message);
   const activity = Number(message.createdTime ?? 0);

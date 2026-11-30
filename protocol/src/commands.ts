@@ -60,6 +60,12 @@ export type CommandRuntime = {
   refreshContactIndex: (force?: boolean) => Promise<void>;
   hydrateAvatars: (chats: ChatRow[]) => Promise<void>;
   hydratePreviews: (chats: ChatRow[]) => Promise<void>;
+  resolveContactInfo: (mid: string) => Promise<{
+    name: string;
+    picturePath: string | null;
+    kind: string;
+    muted: boolean;
+  }>;
   bumpMediaEpoch: (chatMid: string) => number;
   loadDiskMessages: (chatMid: string) => Promise<Json[] | null>;
   saveDiskMessages: (chatMid: string, messages: Json[]) => Promise<void>;
@@ -118,6 +124,7 @@ export function createCommandService(runtime: CommandRuntime) {
     refreshContactIndex,
     hydrateAvatars,
     hydratePreviews,
+    resolveContactInfo,
     bumpMediaEpoch,
     loadDiskMessages,
     saveDiskMessages,
@@ -400,19 +407,57 @@ export function createCommandService(runtime: CommandRuntime) {
         const chats = await client!.fetchJoinedChats();
         for (const chat of chats) {
           const prev = byMid.get(chat.mid);
+          const name = chat.name || chat.raw.chatName || "";
+          const picturePath =
+            (chat.raw as unknown as { picturePath?: string }).picturePath ??
+              prev?.picturePath ?? null;
+          if (name) {
+            contactIndex.set(chat.mid, {
+              name,
+              picturePath,
+              kind: "group",
+              muted: contactIndex.get(chat.mid)?.muted ?? false,
+            });
+          }
           byMid.set(chat.mid, {
             mid: chat.mid,
-            name: chat.name || chat.raw.chatName || chat.mid,
+            name: name || prev?.name || chat.mid,
             kind: "group",
             lastActivity: prev?.lastActivity ?? 0,
             unread: prev?.unread ?? 0,
             preview: prev?.preview ?? "",
-            picturePath: prev?.picturePath ?? null,
-            avatarPath: prev?.avatarPath ?? null,
+            picturePath,
+            avatarPath: prev?.avatarPath ??
+              await existingFile(join(avatarDir, `${chat.mid}.jpg`)),
           });
         }
       } catch (e) {
         console.error("[list_chats] groups", e);
+      }
+
+      // 4) Never regress a known name to the raw mid: keep the previous
+      //    cached name, otherwise look groups up directly (bounded).
+      const unnamedGroups: ChatRow[] = [];
+      for (const row of byMid.values()) {
+        if (row.name && row.name !== row.mid) continue;
+        const prev = chatCache?.chats.find((x) => x.mid === row.mid);
+        if (prev?.name && prev.name !== row.mid) {
+          row.name = prev.name;
+          row.picturePath = row.picturePath ?? prev.picturePath ?? null;
+          row.avatarPath = row.avatarPath ?? prev.avatarPath ?? null;
+        } else if (row.mid.startsWith("c") || row.mid.startsWith("r")) {
+          unnamedGroups.push(row);
+        }
+      }
+      unnamedGroups.sort((a, b) => b.lastActivity - a.lastActivity);
+      for (const row of unnamedGroups.slice(0, 15)) {
+        try {
+          const info = await resolveContactInfo(row.mid);
+          if (info.name && info.name !== row.mid) {
+            row.name = info.name;
+            row.picturePath = row.picturePath ?? info.picturePath;
+          }
+        } catch { /* keep mid */ }
       }
 
       const chats = [...byMid.values()].sort((a, b) => {

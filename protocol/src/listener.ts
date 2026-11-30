@@ -62,7 +62,11 @@ export function createListener(runtime: ListenerRuntime) {
       try {
         const tm = msg as TalkMessage;
         const message = await summarizeTalkMessage(tm, { withMedia: false });
-        const peer = message.mine ? String(message.to) : String(message.from);
+        // Group/room messages belong to the group (`to`), not the sender.
+        const to = String(message.to ?? "");
+        const peer = to.startsWith("c") || to.startsWith("r") || message.mine
+          ? to
+          : String(message.from);
         runtime.invalidateMessages(peer);
         // Advance box cursor so later refetch can see this message.
         storeBoxCursor(peer, {
