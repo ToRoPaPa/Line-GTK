@@ -21,7 +21,6 @@ import { createListener } from "./listener.ts";
 import { createMessageView } from "./message_view.ts";
 import { createRichText, type TextSegment } from "./rich_text.ts";
 import { MessageCache } from "./message_cache.ts";
-import { isClampedScalar, x25519Unclamped } from "./x25519_raw.ts";
 
 type Json = Record<string, unknown>;
 
@@ -492,8 +491,6 @@ function patchE2eeGuards() {
       mid: string,
       keyId?: string | number,
     ) => Promise<unknown>;
-    generateSharedSecret: (priv: Uint8Array, pub: Uint8Array) => Uint8Array;
-    decryptE2EEMessageV2: (...args: unknown[]) => unknown;
     tryRegisterE2EEGroupKey: (chatMid: string) => Promise<never>;
   };
   const talk = client.base.talk as unknown as {
@@ -505,12 +502,11 @@ function patchE2eeGuards() {
     ) => Promise<Record<string, unknown>>;
   };
 
-  // linejs#301: tryRegisterE2EEGroupKey makes the group key from raw random
-  // bytes. The LINE apps run X25519 on the raw scalar while linejs clamps
-  // it, so for such a key every LINE app (this account's phone and PC
-  // included) derives other message keys than we do. Keys made by the LINE
-  // apps are already clamped. Never create group keys here: the LINE app
-  // makes one as soon as someone sends from it.
+  // Never create group keys from this client. Before linejs 3.6.13
+  // (linejs#301) such keys were unclamped and unreadable to every LINE app.
+  // Upstream fixed the key format, but registering a key still changes the
+  // whole group's encryption state, and the LINE app makes one by itself as
+  // soon as someone sends from it, so there is no need to take that risk.
   e2ee.tryRegisterE2EEGroupKey = (chatMid: string) => {
     console.error(
       "[e2ee] refused to register a group key for",
@@ -523,46 +519,6 @@ function patchE2eeGuards() {
     );
   };
 
-  // Use the LINE apps' X25519 convention for group keys (see x25519_raw.ts).
-  // User keys keep RFC X25519, which is what their public keys were made
-  // with; for clamped keys both conventions agree anyway.
-  const groupPrivKeys = new Set<string>();
-  let forceRfcX25519 = false;
-  const origShared = e2ee.generateSharedSecret.bind(e2ee);
-  e2ee.generateSharedSecret = (priv, pub) => {
-    const scalar = Uint8Array.from(priv);
-    if (
-      !forceRfcX25519 && !isClampedScalar(scalar) &&
-      groupPrivKeys.has(Buffer.from(scalar).toString("base64"))
-    ) {
-      return x25519Unclamped(scalar, Uint8Array.from(pub));
-    }
-    return origShared(priv, pub);
-  };
-  // Messages this client sealed under such a key before the fix used RFC
-  // X25519; retry those that way so they stay readable here. Synchronous,
-  // so the flag cannot leak into another message.
-  const origV2 = e2ee.decryptE2EEMessageV2.bind(e2ee);
-  e2ee.decryptE2EEMessageV2 = (...args: unknown[]) => {
-    try {
-      return origV2(...args);
-    } catch (e) {
-      const privK = args[3];
-      if (
-        !(privK instanceof Uint8Array) ||
-        isClampedScalar(Uint8Array.from(privK))
-      ) {
-        throw e;
-      }
-      forceRfcX25519 = true;
-      try {
-        return origV2(...args);
-      } finally {
-        forceRfcX25519 = false;
-      }
-    }
-  };
-
   // linejs only asks for a contact's *current* public key, so anything
   // sealed with a key they have since rotated (new phone, reinstall) fails
   // with "No E2EEKey". LINE still serves older keys by id; fetch that one.
@@ -570,12 +526,7 @@ function patchE2eeGuards() {
   const origLocalKey = e2ee.getE2EELocalPublicKey.bind(e2ee);
   e2ee.getE2EELocalPublicKey = async (mid, keyId) => {
     try {
-      const res = await origLocalKey(mid, keyId);
-      const priv = (res as { privKey?: unknown } | null)?.privKey;
-      if (!mid.startsWith("u") && typeof priv === "string") {
-        groupPrivKeys.add(priv);
-      }
-      return res;
+      return await origLocalKey(mid, keyId);
     } catch (e) {
       const noKey = e instanceof Error && /No E2EEKey|not found on/.test(
         `${(e as { type?: string }).type ?? ""} ${e.message}`,
