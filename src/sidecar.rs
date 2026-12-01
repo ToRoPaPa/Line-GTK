@@ -272,10 +272,10 @@ impl Sidecar {
         )
     }
 
-    pub fn send_message(&self, chat_mid: &str, text: &str) -> Result<u64> {
+    pub fn send_message(&self, chat_mid: &str, text: &str, reply_to: Option<&str>) -> Result<u64> {
         self.request(
             "send_message",
-            Some(json!({ "chatMid": chat_mid, "text": text })),
+            Some(json!({ "chatMid": chat_mid, "text": text, "replyTo": reply_to })),
         )
     }
 

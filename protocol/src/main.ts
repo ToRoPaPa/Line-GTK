@@ -305,7 +305,8 @@ const listener = createListener({
   hydrateLiveMedia,
   upsertChatFromContact,
   onMessageDestroyed: messageDestroyed,
-  decorateMessages: decorateSenders,
+  decorateMessages: async (msgs) =>
+    await resolveReplies(await decorateSenders(msgs)),
   onReconnected: () => {
     // Give the new push connection a moment, then refresh from the server.
     setTimeout(() => {
@@ -355,7 +356,8 @@ const commands = createCommandService({
   loadDiskMessages,
   saveDiskMessages,
   forUiMessages: async (msgs: Json[]) =>
-    await decorateSenders(await forUiMessages(msgs)),
+    await resolveReplies(await decorateSenders(await forUiMessages(msgs))),
+  resolveReplies,
   hydrateMedia,
   summarizeTalkMessage,
   summarizeRawMessage: (raw, opts) =>
@@ -998,6 +1000,8 @@ async function summarizeTalkMessage(
     createdTime?: number | string | bigint;
     contentType?: string | number;
     contentMetadata?: Record<string, string>;
+    relatedMessageId?: string | number | bigint;
+    messageRelationType?: string | number;
   };
   const contentType = normType(raw.contentType);
   const meta = raw.contentMetadata ?? {};
@@ -1213,6 +1217,7 @@ async function summarizeTalkMessage(
     stickerPackageId: stkPkg || null,
     flex,
     segments: unsent ? null : segments,
+    replyTo: replyRef(raw),
     unsent,
     silentlyUnsent,
     // Still sealed: Letter Sealing chunks present but no text came out.
@@ -1226,6 +1231,83 @@ async function summarizeTalkMessage(
       ? true
       : false,
   };
+}
+
+/** `{ messageId }` when the message quotes another one (a LINE reply). */
+function replyRef(
+  raw: { relatedMessageId?: unknown; messageRelationType?: unknown },
+): Json | null {
+  const type = raw.messageRelationType;
+  if (type !== "REPLY" && type !== 3) return null;
+  const id = String(raw.relatedMessageId ?? "");
+  return /^\d+$/.test(id) ? { messageId: id } : null;
+}
+
+/** Messages seen this session by id, to quote replies whose original is no
+ * longer in a cache. Bounded; oldest entries go first. */
+const recentMessages = new Map<string, Json>();
+const RECENT_MESSAGES_MAX = 2000;
+
+function rememberMessages(messages: Json[]) {
+  for (const m of messages) {
+    const id = String(m.id ?? "");
+    if (!/^\d+$/.test(id)) continue;
+    recentMessages.delete(id);
+    recentMessages.set(id, m);
+  }
+  while (recentMessages.size > RECENT_MESSAGES_MAX) {
+    recentMessages.delete(recentMessages.keys().next().value!);
+  }
+}
+
+function conversationOf(m: Json): string {
+  const to = String(m.to ?? "");
+  return isGroupMid(to) || m.mine ? to : String(m.from ?? "");
+}
+
+function replySnapshot(o: Json): Json {
+  const from = String(o.from ?? "");
+  const unsent = o.unsent === true;
+  return {
+    messageId: String(o.id),
+    text: unsent ? "" : Array.from(String(o.text ?? "")).slice(0, 200).join(""),
+    from,
+    mine: o.mine === true,
+    contentType: String(o.contentType ?? "NONE"),
+    senderName: String(o.senderName ?? "") || contactIndex.get(from)?.name ||
+      "",
+    unsent,
+  };
+}
+
+/**
+ * Fill each reply's quote (text, sender) from messages this client already
+ * has: the same batch, this session, the memory and disk caches. Nothing is
+ * fetched; a quote whose original is unknown keeps just its id.
+ */
+async function resolveReplies(messages: Json[]): Promise<Json[]> {
+  rememberMessages(messages);
+  const open = messages.filter((m) => {
+    const r = m.replyTo as Json | null | undefined;
+    return r?.messageId && r.text === undefined;
+  });
+  if (!open.length) return messages;
+  const find = async (m: Json, id: string): Promise<Json | undefined> => {
+    const hit = recentMessages.get(id);
+    if (hit) return hit;
+    for (const entry of msgCache.values()) {
+      const c = entry.messages.find((x) => String(x.id) === id);
+      if (c) return c;
+    }
+    const disk = await loadDiskMessages(conversationOf(m));
+    return disk?.find((x) => String(x.id) === id);
+  };
+  return await Promise.all(messages.map(async (m) => {
+    const r = m.replyTo as Json | null | undefined;
+    if (!r?.messageId || r.text !== undefined) return m;
+    const original = await find(m, String(r.messageId));
+    return original ? { ...m, replyTo: replySnapshot(original) } : m;
+  }));
 }
 
 async function summarizeRawMessage(
@@ -1266,6 +1348,9 @@ async function summarizeRawMessage(
       fileName: meta.FILE_NAME || meta.FILENAME || null,
       filePath: null,
       stickerId: meta.STKID || null,
+      replyTo: replyRef(
+        r as { relatedMessageId?: unknown; messageRelationType?: unknown },
+      ),
       stickerPackageId: meta.STKPKGID || null,
       flex: contentType === "FLEX" ? extractFlex(meta) : null,
       durationMs: meta.DURATION ? Number(meta.DURATION) : null,
@@ -2123,6 +2208,7 @@ async function handle(req: Json) {
           id,
           String(params.chatMid ?? ""),
           String(params.text ?? ""),
+          String(params.replyTo ?? ""),
         );
         break;
       case "send_audio":

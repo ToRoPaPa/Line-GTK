@@ -17,7 +17,7 @@ mod state;
 mod virtual_list;
 
 use crate::config::{AppConfig, apply_animations, apply_font, apply_theme};
-use crate::protocol::{ChatInfo, FlexAction, MessageInfo, Profile, ProtocolEvent};
+use crate::protocol::{ChatInfo, FlexAction, MessageInfo, Profile, ProtocolEvent, ReplyInfo};
 use crate::sidecar::Sidecar;
 use anyhow::Result;
 use calls::*;
@@ -178,6 +178,11 @@ fn build_ui(app: &Application, repo_root: PathBuf, data_dir: PathBuf) -> Result<
         new_sep_row: Rc::new(RefCell::new(None)),
         pending_new_below: Rc::new(RefCell::new(0)),
         jump_banner: shell.jump_banner,
+        reply_revealer: shell.reply_revealer,
+        reply_title: shell.reply_title,
+        reply_snippet: shell.reply_snippet,
+        reply_close: shell.reply_close,
+        replying_to: Rc::new(RefCell::new(None)),
         jump_banner_btn: shell.jump_banner_btn,
         jump_banner_label: shell.jump_banner_label,
         pending: Rc::new(RefCell::new(HashMap::new())),
@@ -1063,8 +1068,14 @@ fn send_current(state: &AppState) {
         toast(state, &crate::i18n::t("select_chat_first"));
         return;
     };
-    match state.sidecar.send_message(&chat_mid, &text) {
+    let reply = state.replying_to.borrow().clone();
+    let reply_id = reply.as_ref().map(|m| m.id.clone());
+    match state
+        .sidecar
+        .send_message(&chat_mid, &text, reply_id.as_deref())
+    {
         Ok(id) => {
+            messages::cancel_reply(state);
             begin_optimistic_send(
                 state,
                 id,
@@ -1089,6 +1100,7 @@ fn send_current(state: &AppState) {
                     undecryptable: false,
                     unsent: false,
                     silently_unsent: false,
+                    reply_to: reply.as_ref().map(messages::reply_info_of),
                 },
             );
             state.composer.set_text("");
@@ -1360,6 +1372,10 @@ fn wire_actions(state: &AppState) {
     let esc = gtk::EventControllerKey::new();
     esc.connect_key_pressed(move |_, key, _, _| {
         if key == gdk::Key::Escape {
+            if s.replying_to.borrow().is_some() {
+                messages::cancel_reply(&s);
+                return glib::Propagation::Stop;
+            }
             dismiss_new_marker(&s);
             return glib::Propagation::Stop;
         }
@@ -1382,6 +1398,11 @@ fn wire_actions(state: &AppState) {
     let s = state.clone();
     state.jump_banner_btn.connect_clicked(move |_| {
         jump_to_latest(&s);
+    });
+
+    let s = state.clone();
+    state.reply_close.connect_clicked(move |_| {
+        messages::cancel_reply(&s);
     });
 
     let s = state.clone();
@@ -1672,6 +1693,7 @@ fn open_chat(state: &AppState, chat: &ChatInfo) {
     set_msg_state(state, "loading", None);
     clear_messages(state);
     state.live_msgs.borrow_mut().clear();
+    messages::cancel_reply(state);
     *state.msg_list_fp.borrow_mut() = None;
     match state.sidecar.fetch_messages(&chat.mid, 40) {
         Ok(id) => {

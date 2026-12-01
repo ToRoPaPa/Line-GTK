@@ -364,5 +364,10 @@
   "unsend_failed": "無法收回訊息：{error}",
   "unsent_by_you": "你已收回訊息",
   "unsent_by": "{name}已收回訊息",
-  "unsent_by_them": "對方已收回訊息"
+  "unsent_by_them": "對方已收回訊息",
+  "menu_reply": "回覆",
+  "reply_to": "回覆 {name}",
+  "reply_original": "原始訊息",
+  "reply_not_loaded": "原始訊息不在目前載入的範圍內，請往上捲動載入更早的訊息",
+  "reply_unsent": "已收回的訊息"
 }

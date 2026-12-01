@@ -168,6 +168,133 @@ pub(super) fn prepend_older_messages(state: &AppState, mut messages: Vec<Message
     }
 }
 
+/// Snapshot of a shown message, for the quote in our own reply.
+pub(super) fn reply_info_of(msg: &MessageInfo) -> ReplyInfo {
+    ReplyInfo {
+        message_id: msg.id.clone(),
+        text: Some(msg.text.clone()),
+        from: msg.from.clone(),
+        mine: msg.mine,
+        content_type: msg.content_type.clone(),
+        sender_name: msg.sender_name.clone().unwrap_or_default(),
+        unsent: msg.unsent,
+    }
+}
+
+fn reply_name(state: &AppState, reply: &ReplyInfo) -> String {
+    if reply.mine {
+        return crate::i18n::t("you");
+    }
+    if !reply.sender_name.is_empty() {
+        return reply.sender_name.clone();
+    }
+    let chat = state.current_chat.borrow().clone().unwrap_or_default();
+    let mid = if is_group_mid(&chat) {
+        reply.from.clone()
+    } else {
+        chat
+    };
+    let name = peer_display_name(state, &mid);
+    if name.is_empty() || name == mid {
+        crate::i18n::t("they")
+    } else {
+        name
+    }
+}
+
+/// One line describing the quoted message.
+fn reply_snippet(reply: &ReplyInfo) -> String {
+    if reply.unsent {
+        return crate::i18n::t("reply_unsent");
+    }
+    let Some(text) = reply.text.as_deref() else {
+        return crate::i18n::t("reply_original");
+    };
+    let key = match reply.content_type.to_ascii_uppercase().as_str() {
+        "IMAGE" => Some("preview_photo"),
+        "VIDEO" => Some("preview_video"),
+        "STICKER" => Some("preview_sticker"),
+        "AUDIO" => Some("voice_message"),
+        "FILE" => Some("preview_file"),
+        _ => None,
+    };
+    let line = text.lines().map(str::trim).find(|l| !l.is_empty());
+    match (key, line) {
+        (Some(key), _) => crate::i18n::t(key),
+        (None, Some(line)) => line.chars().take(120).collect(),
+        (None, None) => crate::i18n::t("reply_original"),
+    }
+}
+
+/// Start replying to `msg`: show the bar above the composer.
+pub(super) fn start_reply(state: &AppState, msg: &MessageInfo) {
+    let info = reply_info_of(msg);
+    state.reply_title.set_text(&crate::i18n::tf(
+        "reply_to",
+        &[("name", &reply_name(state, &info))],
+    ));
+    state.reply_snippet.set_text(&reply_snippet(&info));
+    *state.replying_to.borrow_mut() = Some(msg.clone());
+    state.reply_revealer.set_reveal_child(true);
+    state.composer.view.grab_focus();
+}
+
+pub(super) fn cancel_reply(state: &AppState) {
+    *state.replying_to.borrow_mut() = None;
+    state.reply_revealer.set_reveal_child(false);
+}
+
+/// The quote at the top of a reply bubble; clicking it shows the original.
+fn reply_quote(state: &AppState, reply: &ReplyInfo) -> gtk::Box {
+    let quote = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .css_classes(["line-reply-quote"])
+        .build();
+    quote.append(
+        &gtk::Label::builder()
+            .label(reply_name(state, reply))
+            .xalign(0.0)
+            .css_classes(["line-reply-quote-name"])
+            .build(),
+    );
+    quote.append(
+        &gtk::Label::builder()
+            .label(reply_snippet(reply))
+            .xalign(0.0)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .max_width_chars(40)
+            .single_line_mode(true)
+            .css_classes(["line-reply-quote-text"])
+            .build(),
+    );
+    quote.set_cursor_from_name(Some("pointer"));
+    let click = gtk::GestureClick::new();
+    let (state, id) = (state.clone(), reply.message_id.clone());
+    click.connect_released(move |_, _, _, _| jump_to_message(&state, &id));
+    quote.add_controller(click);
+    quote
+}
+
+/// Scroll to a loaded message and flash it.
+fn jump_to_message(state: &AppState, message_id: &str) {
+    let row = state
+        .msg_rows
+        .borrow()
+        .get(message_id)
+        .map(|(row, _)| row.clone());
+    let Some(row) = row else {
+        toast(state, &crate::i18n::t("reply_not_loaded"));
+        return;
+    };
+    *state.stick_bottom.borrow_mut() = false;
+    if state.message_list.scroll_to_widget(&row) {
+        row.add_css_class("line-msg-highlight");
+        glib::timeout_add_local_once(std::time::Duration::from_millis(1500), move || {
+            row.remove_css_class("line-msg-highlight");
+        });
+    }
+}
+
 /// LINE only lets a sender unsend within 24 hours.
 const UNSEND_WINDOW_MS: i64 = 24 * 60 * 60 * 1000;
 
@@ -238,7 +365,7 @@ pub(super) fn mark_message_unsent(state: &AppState, message_id: &str, note: &str
 
 /// Right-click menu on a message: copy its text, unsend our own.
 fn attach_message_menu(state: &AppState, widget: &gtk::Box, msg: &MessageInfo) {
-    if msg.text.trim().is_empty() && !msg.mine {
+    if !msg.id.chars().all(|c| c.is_ascii_digit()) {
         return;
     }
     let click = gtk::GestureClick::builder()
@@ -261,11 +388,12 @@ fn attach_message_menu(state: &AppState, widget: &gtk::Box, msg: &MessageInfo) {
 
 fn show_message_menu(state: &AppState, widget: &gtk::Box, msg: &MessageInfo, x: f64, y: f64) {
     let can_copy = !msg.text.trim().is_empty();
+    let can_reply = !msg.unsent;
     let can_unsend = msg.mine
         && msg.id.chars().all(|c| c.is_ascii_digit())
         && msg.created_time > 0
         && now_ms() - msg.created_time < UNSEND_WINDOW_MS;
-    if !can_copy && !can_unsend {
+    if !can_copy && !can_reply && !can_unsend {
         return;
     }
     let popover = gtk::Popover::builder().has_arrow(false).build();
@@ -285,6 +413,14 @@ fn show_message_menu(state: &AppState, widget: &gtk::Box, msg: &MessageInfo, x: 
         items.append(&button);
         button
     };
+    if can_reply {
+        let button = item(&crate::i18n::t("menu_reply"));
+        let (state, popover, msg) = (state.clone(), popover.clone(), msg.clone());
+        button.connect_clicked(move |_| {
+            popover.popdown();
+            start_reply(&state, &msg);
+        });
+    }
     if can_copy {
         let button = item(&crate::i18n::t("menu_copy"));
         let (state, popover, text) = (state.clone(), popover.clone(), msg.text.clone());
@@ -462,6 +598,9 @@ pub(super) fn append_message(state: &AppState, msg: &MessageInfo, live: bool) {
     if is_pending {
         bubble.add_css_class("line-bubble-pending");
         outer.add_css_class("line-msg-pending");
+    }
+    if let Some(reply) = msg.reply_to.as_ref() {
+        bubble.append(&reply_quote(state, reply));
     }
 
     let has_image = msg
@@ -1339,6 +1478,7 @@ pub(super) fn attach_audio_to_slot(state: &AppState, message_id: &str, path: &st
         undecryptable: false,
         unsent: false,
         silently_unsent: false,
+        reply_to: None,
     };
     append_voice_card(state, &bubble, &msg, true);
 }
@@ -1510,7 +1650,7 @@ pub(super) fn handle_flex_action(
     }
     if kind == "message" {
         let text = action.data.clone().unwrap_or_else(|| action.label.clone());
-        if let Err(e) = state.sidecar.send_message(chat_mid, &text) {
+        if let Err(e) = state.sidecar.send_message(chat_mid, &text, None) {
             toast(
                 state,
                 &crate::i18n::tf("send_failed", &[("error", &e.to_string())]),

@@ -82,6 +82,12 @@ pub(super) struct AppState {
     pub new_sep_row: Rc<RefCell<Option<gtk::ListBoxRow>>>,
     pub pending_new_below: Rc<RefCell<u32>>,
     pub jump_banner: gtk::Revealer,
+    pub reply_revealer: gtk::Revealer,
+    pub reply_title: gtk::Label,
+    pub reply_snippet: gtk::Label,
+    pub reply_close: gtk::Button,
+    /// The message the composer is replying to.
+    pub replying_to: Rc<RefCell<Option<MessageInfo>>>,
     pub jump_banner_btn: gtk::Button,
     pub jump_banner_label: gtk::Label,
     pub pending: Rc<RefCell<HashMap<u64, Pending>>>,

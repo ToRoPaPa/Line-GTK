@@ -94,6 +94,18 @@ impl VirtualMessageList {
         self.store.splice(0, 0, &moved);
     }
 
+    /// Scroll so `row` is visible; false when it is not in the list.
+    pub fn scroll_to_widget(&self, row: &impl IsA<gtk::Widget>) -> bool {
+        let target = row.clone().upcast::<gtk::Widget>();
+        for index in 0..self.store.n_items() {
+            if self.item_at(index).as_ref() == Some(&target) {
+                self.view.scroll_to(index, gtk::ListScrollFlags::NONE, None);
+                return true;
+            }
+        }
+        false
+    }
+
     /// The row at `index`, if it has the given CSS class.
     pub fn row_with_class(&self, index: u32, class: &str) -> Option<gtk::Widget> {
         self.item_at(index).filter(|w| w.has_css_class(class))

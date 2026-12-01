@@ -109,6 +109,7 @@ export type CommandRuntime = {
     text: string,
   ) => Json;
   touchChatPreviewFromMessage: (message: Json) => void;
+  resolveReplies: (messages: Json[]) => Promise<Json[]>;
   emitEvent: (event: string, payload?: Json) => void;
   ok: (id: number | string | null, result?: unknown) => void;
   fail: (id: number | string | null, error: string) => void;
@@ -748,7 +749,9 @@ export function createCommandService(runtime: CommandRuntime) {
     id: number | string | null,
     chatMid: string,
     text: string,
+    replyTo = "",
   ) {
+    const relatedMessageId = /^\d+$/.test(replyTo) ? replyTo : undefined;
     const client = runtime.getClient();
     if (!client) {
       fail(id, "not_logged_in");
@@ -772,6 +775,7 @@ export function createCommandService(runtime: CommandRuntime) {
         to: chatMid,
         text,
         e2ee,
+        relatedMessageId,
       }) as unknown as Promise<typeof sent>;
     try {
       sent = await send(e2eeFirst);
@@ -829,9 +833,12 @@ export function createCommandService(runtime: CommandRuntime) {
       }
     }
 
+    const [message] = await runtime.resolveReplies([{
+      ...sentMessagePayload(sent, chatMid, text),
+      replyTo: relatedMessageId ? { messageId: relatedMessageId } : null,
+    }]);
     msgCache.delete(chatMid);
     runtime.setChatCache(null);
-    const message = sentMessagePayload(sent, chatMid, text);
     // Later history fetches read up to this cursor; without it they miss the
     // message we just sent until the push echo or a chat list refresh.
     storeBoxCursor(chatMid, {

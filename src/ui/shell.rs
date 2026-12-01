@@ -45,6 +45,10 @@ pub struct ShellWidgets {
     pub call_btn: gtk::Button,
     pub mute_btn: gtk::Button,
     pub jump_banner: gtk::Revealer,
+    pub reply_revealer: gtk::Revealer,
+    pub reply_title: gtk::Label,
+    pub reply_snippet: gtk::Label,
+    pub reply_close: gtk::Button,
     pub jump_banner_btn: gtk::Button,
     pub jump_banner_label: gtk::Label,
     pub sticker_popover: gtk::Popover,
@@ -517,7 +521,45 @@ pub fn build_shell_page() -> ShellWidgets {
     conversation.append(&chat_bar);
     conversation.append(&msg_stack);
     conversation.append(&jump_banner);
+    // "Replying to …" bar above the composer.
+    let reply_title = gtk::Label::builder()
+        .xalign(0.0)
+        .css_classes(["caption-heading", "line-reply-title"])
+        .build();
+    let reply_snippet = gtk::Label::builder()
+        .xalign(0.0)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .single_line_mode(true)
+        .css_classes(["caption", "dim-label"])
+        .build();
+    let reply_text = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .hexpand(true)
+        .build();
+    reply_text.append(&reply_title);
+    reply_text.append(&reply_snippet);
+    let reply_close = gtk::Button::builder()
+        .icon_name("window-close-symbolic")
+        .valign(gtk::Align::Center)
+        .css_classes(["flat", "circular"])
+        .build();
+    let reply_box = gtk::Box::builder()
+        .spacing(8)
+        .margin_start(12)
+        .margin_end(12)
+        .margin_top(4)
+        .css_classes(["line-reply-bar"])
+        .build();
+    reply_box.append(&reply_text);
+    reply_box.append(&reply_close);
+    let reply_revealer = gtk::Revealer::builder()
+        .transition_type(gtk::RevealerTransitionType::SlideUp)
+        .reveal_child(false)
+        .child(&reply_box)
+        .build();
+
     conversation.append(&upload_revealer);
+    conversation.append(&reply_revealer);
     conversation.append(&composer_stack);
 
     let sidebar_paned = gtk::Paned::builder()
@@ -584,6 +626,10 @@ pub fn build_shell_page() -> ShellWidgets {
         call_btn,
         mute_btn,
         jump_banner,
+        reply_revealer,
+        reply_title,
+        reply_snippet,
+        reply_close,
         jump_banner_btn,
         jump_banner_label,
         sticker_popover,
@@ -925,6 +971,20 @@ pub fn load_css() {
         .line-link-card { padding: 8px; }
         .line-e2ee-unavailable { font-style: italic; font-size: 0.92em; }
         .line-unsent { font-style: italic; }
+        .line-reply-bar {
+            border-left: 3px solid #06c755;
+            padding: 4px 4px 4px 10px;
+            border-radius: 6px;
+            background: alpha(@borders, 0.25);
+        }
+        .line-reply-quote {
+            border-left: 3px solid alpha(currentColor, 0.45);
+            padding: 2px 0 2px 8px;
+            margin-bottom: 4px;
+        }
+        .line-reply-quote-name { font-size: 0.82em; font-weight: bold; opacity: 0.8; }
+        .line-reply-quote-text { font-size: 0.86em; opacity: 0.75; }
+        .line-msg-highlight { background: alpha(#06c755, 0.18); border-radius: 8px; }
 .line-sender-name { font-size: 0.85em; opacity: 0.75; margin-left: 4px; }
         .line-link-image { border-radius: 8px; }
         .line-unread {

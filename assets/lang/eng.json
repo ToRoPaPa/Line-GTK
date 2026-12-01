@@ -364,5 +364,10 @@
   "unsend_failed": "Couldn't unsend the message: {error}",
   "unsent_by_you": "You unsent a message",
   "unsent_by": "{name} unsent a message",
-  "unsent_by_them": "A message was unsent"
+  "unsent_by_them": "A message was unsent",
+  "menu_reply": "Reply",
+  "reply_to": "Replying to {name}",
+  "reply_original": "Original message",
+  "reply_not_loaded": "The original message isn't loaded; scroll up to load older messages",
+  "reply_unsent": "Unsent message"
 }

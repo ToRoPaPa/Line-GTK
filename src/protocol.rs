@@ -107,6 +107,26 @@ pub struct LinkPreviewInfo {
     pub failed: bool,
 }
 
+/// The message a reply quotes. `text` is None when this client never had the
+/// original, so only its id is known.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct ReplyInfo {
+    #[serde(rename = "messageId", default)]
+    pub message_id: String,
+    #[serde(default)]
+    pub text: Option<String>,
+    #[serde(default)]
+    pub from: String,
+    #[serde(default)]
+    pub mine: bool,
+    #[serde(rename = "contentType", default)]
+    pub content_type: String,
+    #[serde(rename = "senderName", default)]
+    pub sender_name: String,
+    #[serde(default)]
+    pub unsent: bool,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 pub struct MessageInfo {
     #[serde(default)]
@@ -151,6 +171,9 @@ pub struct MessageInfo {
     /// Unsent without a notice: hidden entirely, like the LINE apps do.
     #[serde(rename = "silentlyUnsent", default)]
     pub silently_unsent: bool,
+    /// A LINE reply: the quoted message.
+    #[serde(rename = "replyTo", default)]
+    pub reply_to: Option<ReplyInfo>,
 }
 
 #[derive(Debug, Clone)]
