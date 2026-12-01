@@ -8,6 +8,7 @@ import { FileStorage } from "@evex/linejs/storage";
 import { join } from "@std/path";
 import { atomicWriteJson } from "./storage.ts";
 import type { CachePolicy } from "./cache_policy.ts";
+import type { MessageCache } from "./message_cache.ts";
 import { friendName, picturePathOf } from "./contacts.ts";
 import type { LineDevice } from "./auth.ts";
 
@@ -39,7 +40,7 @@ export type CommandRuntime = {
   setAuthDead: (dead: boolean) => void;
   getChatCache: () => ChatCache | null;
   setChatCache: (cache: ChatCache | null) => void;
-  msgCache: Map<string, { at: number; messages: Json[] }>;
+  msgCache: MessageCache;
   contactIndex: Map<string, ContactInfo>;
   boxCursor: Map<string, BoxCursor>;
   avatarDir: string;
@@ -556,6 +557,10 @@ export function createCommandService(runtime: CommandRuntime) {
       }
 
       emitEvent("progress", { scope: "messages", chatMid, state: "loading" });
+      // A message sent or pushed while this fetch is on the wire bumps the
+      // generation; the list we get back then predates it and must not be
+      // cached, or reopening the chat would hide that message.
+      const generation = msgCache.generation(chatMid);
 
       try {
         let out: Json[] = [];
@@ -635,8 +640,10 @@ export function createCommandService(runtime: CommandRuntime) {
         }
 
         out.sort((a, b) => Number(a.createdTime) - Number(b.createdTime));
-        msgCache.set(chatMid, { at: Date.now(), messages: out });
-        await saveDiskMessages(chatMid, out);
+        if (msgCache.generation(chatMid) === generation) {
+          msgCache.set(chatMid, { at: Date.now(), messages: out });
+          await saveDiskMessages(chatMid, out);
+        }
         ok(id, { messages: await forUiMessages(out), cached: false });
         emitEvent("progress", {
           scope: "messages",
@@ -676,20 +683,32 @@ export function createCommandService(runtime: CommandRuntime) {
       | { id?: unknown; createdTime?: unknown; contentType?: unknown }
       | null = null;
 
-    // Prefer plain first (avoids e2ee contentMetadata crashes on some peers), then e2ee.
-    try {
-      sent = await client.base.talk.sendMessage({
+    // Letter Sealing first, like the LINE apps, for users and groups: a plain
+    // attempt there is refused by the server and only costs a round trip.
+    // Official accounts (bots) have no E2EE keys, so they go plain first.
+    const e2eeFirst = contactIndex.get(chatMid)?.kind !== "bot";
+    const send = (e2ee: boolean) =>
+      client.base.talk.sendMessage({
         to: chatMid,
         text,
-        e2ee: false,
-      }) as unknown as typeof sent;
+        e2ee,
+      }) as unknown as Promise<typeof sent>;
+    try {
+      sent = await send(e2eeFirst);
     } catch (e1) {
+      const why = `${(e1 as { type?: string })?.type ?? ""} ${
+        e1 instanceof Error ? e1.message : String(e1)
+      }`;
+      // No usable group key: never fall back to plaintext; the UI explains.
+      if (why.includes("E2EE_GROUP_KEY_MISSING")) {
+        fail(id, why.trim());
+        return;
+      }
+      if (e2eeFirst && !/Not support E2EE/i.test(why)) {
+        console.error("[send] e2ee failed, trying plain:", why.trim());
+      }
       try {
-        sent = await client.base.talk.sendMessage({
-          to: chatMid,
-          text,
-          e2ee: true,
-        }) as unknown as typeof sent;
+        sent = await send(!e2eeFirst);
       } catch (e2) {
         try {
           const chat = await client.getChat(chatMid);
@@ -707,6 +726,10 @@ export function createCommandService(runtime: CommandRuntime) {
             );
           msgCache.delete(chatMid);
           runtime.setChatCache(null);
+          storeBoxCursor(chatMid, {
+            messageId: message.id,
+            deliveredTime: message.createdTime,
+          });
           touchChatPreviewFromMessage(message);
           ok(id, { message });
           return;
@@ -729,6 +752,12 @@ export function createCommandService(runtime: CommandRuntime) {
     msgCache.delete(chatMid);
     runtime.setChatCache(null);
     const message = sentMessagePayload(sent, chatMid, text);
+    // Later history fetches read up to this cursor; without it they miss the
+    // message we just sent until the push echo or a chat list refresh.
+    storeBoxCursor(chatMid, {
+      messageId: message.id,
+      deliveredTime: message.createdTime,
+    });
     touchChatPreviewFromMessage(message);
     ok(id, { message });
   }

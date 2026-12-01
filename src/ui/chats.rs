@@ -63,8 +63,29 @@ pub(super) fn select_sidebar_chat(state: &AppState, mid: Option<&str>) {
     };
     if let Some(row) = state.chat_list.row_at_index(pos as i32) {
         state.chat_list.select_row(Some(&row));
-        // Ensure the selected row is scrolled into view.
-        row.grab_focus();
+        // Scroll it into view without grab_focus(): this runs on every list
+        // rebuild/reorder and must not pull focus away from the composer.
+        let list = state.chat_list.clone();
+        glib::idle_add_local_once(move || scroll_row_into_view(&list, &row));
+    }
+}
+
+fn scroll_row_into_view(list: &gtk::ListBox, row: &gtk::ListBoxRow) {
+    let Some(scroller) = list
+        .ancestor(gtk::ScrolledWindow::static_type())
+        .and_downcast::<gtk::ScrolledWindow>()
+    else {
+        return;
+    };
+    let Some(bounds) = row.compute_bounds(list) else {
+        return;
+    };
+    let adj = scroller.vadjustment();
+    let (top, bottom) = (bounds.y() as f64, (bounds.y() + bounds.height()) as f64);
+    if top < adj.value() {
+        adj.set_value(top);
+    } else if bottom > adj.value() + adj.page_size() {
+        adj.set_value(bottom - adj.page_size());
     }
 }
 

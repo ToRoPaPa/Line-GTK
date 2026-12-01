@@ -182,6 +182,7 @@ fn build_ui(app: &Application, repo_root: PathBuf, data_dir: PathBuf) -> Result<
         jump_banner_label: shell.jump_banner_label,
         pending: Rc::new(RefCell::new(HashMap::new())),
         pending_rows: Rc::new(RefCell::new(HashMap::new())),
+        live_msgs: Rc::new(RefCell::new(Vec::new())),
         restarting: Rc::new(RefCell::new(false)),
         recovery_attempts: Rc::new(RefCell::new(0)),
         repo_root,
@@ -1082,9 +1083,6 @@ fn send_current(state: &AppState) {
             dismiss_new_marker(state);
             pin_messages_to_latest(state);
         }
-        Err(e) if e.to_string().contains("E2EE_GROUP_KEY_MISSING") => {
-            toast(state, &crate::i18n::t("e2ee_group_key_missing"))
-        }
         Err(e) => toast(
             state,
             &crate::i18n::tf("send_failed", &[("error", &e.to_string())]),
@@ -1104,6 +1102,10 @@ fn remove_pending_placeholder(state: &AppState, placeholder_id: &str) {
         state.message_list.remove(&row);
     }
     state.seen_msg_ids.borrow_mut().remove(placeholder_id);
+    state
+        .live_msgs
+        .borrow_mut()
+        .retain(|m| m.id != placeholder_id);
     state.media_slots.borrow_mut().remove(placeholder_id);
     state.media_msgs.borrow_mut().remove(placeholder_id);
     state.receipt_slots.borrow_mut().remove(placeholder_id);
@@ -1623,6 +1625,7 @@ fn open_chat(state: &AppState, chat: &ChatInfo) {
         // Tap again while already open: mark read without reloading the thread.
         mark_chat_read(state, &chat.mid);
         clear_unread_badge(state, &chat.mid);
+        state.composer.view.grab_focus();
         return;
     }
 
@@ -1656,6 +1659,7 @@ fn open_chat(state: &AppState, chat: &ChatInfo) {
     state.media_queue.borrow_mut().clear();
     set_msg_state(state, "loading", None);
     clear_messages(state);
+    state.live_msgs.borrow_mut().clear();
     *state.msg_list_fp.borrow_mut() = None;
     match state.sidecar.fetch_messages(&chat.mid, 40) {
         Ok(id) => {
@@ -1675,6 +1679,8 @@ fn open_chat(state: &AppState, chat: &ChatInfo) {
         }
     }
     sync_discord_rpc(state);
+    // Ready to type right away, like the official app.
+    state.composer.view.grab_focus();
 }
 
 fn restart_qr_login(state: &AppState) {

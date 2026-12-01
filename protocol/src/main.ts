@@ -20,6 +20,7 @@ import { createCommandService } from "./commands.ts";
 import { createListener } from "./listener.ts";
 import { createMessageView } from "./message_view.ts";
 import { createRichText, type TextSegment } from "./rich_text.ts";
+import { MessageCache } from "./message_cache.ts";
 import { isClampedScalar, x25519Unclamped } from "./x25519_raw.ts";
 
 type Json = Record<string, unknown>;
@@ -278,7 +279,7 @@ const outgoingMedia = createOutgoingMedia({
 });
 
 let chatCache: { at: number; chats: ChatRow[] } | null = null;
-const msgCache = new Map<string, { at: number; messages: Json[] }>();
+const msgCache = new MessageCache();
 const inFlight = new Map<string, Promise<unknown>>();
 const contactIndex = new Map<
   string,
@@ -381,10 +382,15 @@ function storeBoxCursor(
 ) {
   if (last?.messageId == null || last?.deliveredTime == null) return;
   try {
-    boxCursor.set(mid, {
+    const next = {
       messageId: coerceI64(last.messageId),
       deliveredTime: coerceI64(last.deliveredTime),
-    });
+    };
+    // Only move forward: a late push replay or a box list fetched before a
+    // send must not hide newer messages from the next history fetch.
+    const prev = boxCursor.get(mid);
+    if (prev && BigInt(prev.deliveredTime) > BigInt(next.deliveredTime)) return;
+    boxCursor.set(mid, next);
   } catch (e) {
     console.error("[boxCursor]", mid, e);
   }

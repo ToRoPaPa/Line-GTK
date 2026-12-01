@@ -19,6 +19,7 @@ pub(super) fn same_message_list(
 }
 
 pub(super) fn apply_messages(state: &AppState, mut messages: Vec<MessageInfo>) {
+    keep_live_messages(state, &mut messages);
     clear_messages(state);
     state.media_queue.borrow_mut().clear();
     *state.stick_bottom.borrow_mut() = true;
@@ -77,9 +78,31 @@ pub(super) fn apply_messages(state: &AppState, mut messages: Vec<MessageInfo>) {
     });
 }
 
+/// Re-add live rows that a freshly fetched list doesn't have yet. A fetch
+/// started before a send (slow network right after a reconnect, for example)
+/// would otherwise redraw the thread without the message just sent. Live rows
+/// older than the newest fetched message were dropped on the server side
+/// (unsent, or the list is newer), so they are not kept. Sending placeholders
+/// are not re-added either: the rows are appended in idle chunks, and a send
+/// that finishes in between would leave the placeholder behind for good.
+fn keep_live_messages(state: &AppState, messages: &mut Vec<MessageInfo>) {
+    let fetched: HashSet<&str> = messages.iter().map(|m| m.id.as_str()).collect();
+    let newest = messages.iter().map(|m| m.created_time).max().unwrap_or(0);
+    let mut live = state.live_msgs.borrow_mut();
+    live.retain(|m| {
+        !m.id.starts_with("pending-")
+            && !fetched.contains(m.id.as_str())
+            && m.created_time >= newest
+    });
+    messages.extend(live.iter().cloned());
+}
+
 pub(super) fn append_message(state: &AppState, msg: &MessageInfo, live: bool) {
     if !msg.id.is_empty() && !state.seen_msg_ids.borrow_mut().insert(msg.id.clone()) {
         return;
+    }
+    if live && !msg.id.is_empty() {
+        state.live_msgs.borrow_mut().push(msg.clone());
     }
 
     // Prefer a path that already finished hydrating (race with list rebuild).

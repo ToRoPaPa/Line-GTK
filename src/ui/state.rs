@@ -86,6 +86,10 @@ pub(super) struct AppState {
     pub jump_banner_label: gtk::Label,
     pub pending: Rc<RefCell<HashMap<u64, Pending>>>,
     pub pending_rows: Rc<RefCell<HashMap<String, gtk::ListBoxRow>>>,
+    /// Messages shown live in the open thread (sent, pushed, or still sending)
+    /// since it was opened. A history fetch that was already in flight
+    /// returns a list without them; `apply_messages` puts them back.
+    pub live_msgs: Rc<RefCell<Vec<MessageInfo>>>,
     pub restarting: Rc<RefCell<bool>>,
     pub recovery_attempts: Rc<RefCell<u8>>,
     pub repo_root: PathBuf,
