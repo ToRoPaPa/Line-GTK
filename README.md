@@ -36,12 +36,7 @@ The official LINE Chrome extension shuts down on 2027-01-26, leaving Linux witho
 - **Settings** show the size of each cache, with a new link-preview cache.
 - **Other**: QR login fix, fewer startup requests (less likely to look unusual to LINE), and the sidecar exits with the app.
 
-```bash
-git clone -b zh-tw-improvements https://github.com/ToRoPaPa/Line-GTK.git
-cd Line-GTK
-cargo build --release
-./target/release/line-gtk
-```
+編譯與安裝方式請見下方 [Build and run](#build-and-run) / See [Build and run](#build-and-run) below.
 
 > Unofficial client, not affiliated with LY Corporation. Use at your own risk.
 > 非官方用戶端，與 LY Corporation 無關，使用風險請自行評估。
@@ -62,7 +57,7 @@ Unofficial native LINE client for Linux. GTK4 / Libadwaita UI with a Deno protoc
 - [x] Photos, video, voice messages, files
 - [x] Paste and drag-and-drop attachments
 - [x] In-app viewers (image, video, PDF, text)
-- [x] Downloads, tray, Thai / English, themes
+- [x] Downloads, tray, Thai / English / Traditional Chinese, themes
 - [x] Discord RPC
 - [ ] Voice call (WIP)
 - [ ] Account switcher
@@ -85,6 +80,9 @@ Wayland and X11 both work. Tested mainly on Arch-based desktops.
 
 ## Install (Arch / AUR)
 
+> The AUR packages and the Flatpak bundle below are upstream builds and do not include this fork's changes. To use this fork, see [Build and run](#build-and-run).
+> 下面的 AUR 套件和 Flatpak 是原專案的版本，不含這個 fork 的修改；要使用這個 fork，請參考 [Build and run](#build-and-run) 自行編譯。
+
 ```bash
 # Development snapshot
 yay -S line-gtk-git
@@ -102,7 +100,7 @@ flatpak run dev.linegtk.LineGtk
 ## Build and run
 
 ```bash
-git clone https://github.com/MidnightTale/Line-GTK.git
+git clone https://github.com/ToRoPaPa/Line-GTK.git
 cd Line-GTK
 cargo build --release
 ./target/release/line-gtk
@@ -126,6 +124,8 @@ This is an unofficial client. Using it may violate LINE Terms of Service. Prefer
 ---
 
 ## Acknowledgments
+
+The original Line-GTK client is by [MidnightTale](https://github.com/MidnightTale/Line-GTK); this repository is a fork of it.
 
 Protocol and E2EE talk to LINE through [linejs](https://github.com/evex-dev/linejs) by [evex-dev](https://github.com/evex-dev). This app is a GTK frontend around that library; it is not affiliated with LINE Corporation or evex-dev.
 
