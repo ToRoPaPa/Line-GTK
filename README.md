@@ -8,7 +8,7 @@ LINE 官方 Chrome 擴充功能將於 2027-01-26 停止服務，Linux 上就沒�
 
 - **繁體中文（台灣）介面**
 - **Letter Sealing（端對端加密）相容性修正**
-  - Line-GTK 傳出的群組訊息，手機和其他電腦現在都能正常解密（根本原因已回報給 linejs：[evex-dev/linejs#301](https://github.com/evex-dev/linejs/issues/301)）。
+  - Line-GTK 傳出的群組訊息，手機和其他電腦現在都能正常解密（根本原因回報為 [evex-dev/linejs#301](https://github.com/evex-dev/linejs/issues/301)，上游已在 linejs 3.6.13 修正，本專案已升級）。
   - 對方換過加密金鑰後的舊訊息也能解開。
   - 登入前的加密訊息無法解密時，會顯示說明，不再顯示 `(none)`。
 - **聊天清單**：仿官方 App 的版面，顯示最後一則訊息、時間、未讀數、群組名稱與發言者。
@@ -25,7 +25,7 @@ The official LINE Chrome extension shuts down on 2027-01-26, leaving Linux witho
 
 - **Traditional Chinese (Taiwan) UI**
 - **Letter Sealing (E2EE) interop fixes**
-  - Group messages sent from Line-GTK now decrypt on phones and other desktops (root cause reported upstream as [evex-dev/linejs#301](https://github.com/evex-dev/linejs/issues/301)).
+  - Group messages sent from Line-GTK now decrypt on phones and other desktops (root cause reported as [evex-dev/linejs#301](https://github.com/evex-dev/linejs/issues/301), fixed upstream in linejs 3.6.13, which this fork uses).
   - Messages sealed with a contact's rotated key decrypt again.
   - Messages sealed before this login show an explanation instead of `(none)`.
 - **Chat list** in the style of the official app: last message, time, unread count, group names and senders.
