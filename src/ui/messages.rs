@@ -276,7 +276,7 @@ fn reply_quote(state: &AppState, reply: &ReplyInfo) -> gtk::Box {
 }
 
 /// Scroll to a loaded message and flash it.
-fn jump_to_message(state: &AppState, message_id: &str) {
+pub(super) fn jump_to_message(state: &AppState, message_id: &str) {
     let row = state
         .msg_rows
         .borrow()

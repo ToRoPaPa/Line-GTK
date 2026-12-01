@@ -371,5 +371,7 @@
   "reply_not_loaded": "ยังไม่ได้โหลดข้อความต้นฉบับ เลื่อนขึ้นเพื่อโหลดข้อความเก่า",
   "reply_unsent": "ข้อความที่ยกเลิกแล้ว",
   "mention_all": "ทุกคน",
-  "reaction_failed": "ส่งรีแอคชันไม่สำเร็จ: {error}"
+  "reaction_failed": "ส่งรีแอคชันไม่สำเร็จ: {error}",
+  "search_no_match": "ไม่พบ",
+  "search_in_chat": "ค้นหาในแชท (Ctrl+F)"
 }

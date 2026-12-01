@@ -94,6 +94,7 @@ pub(super) struct AppState {
     pub reaction_slots: Rc<RefCell<HashMap<String, gtk::Box>>>,
     /// Unsent composer text per chat, kept while switching chats.
     pub drafts: Rc<RefCell<HashMap<String, String>>>,
+    pub msg_search: Rc<super::message_search::SearchUi>,
     pub jump_banner_btn: gtk::Button,
     pub jump_banner_label: gtk::Label,
     pub pending: Rc<RefCell<HashMap<u64, Pending>>>,

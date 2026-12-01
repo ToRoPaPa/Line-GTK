@@ -10,6 +10,7 @@ mod friends;
 mod login;
 mod media;
 mod mentions;
+mod message_search;
 mod messages;
 mod notifications;
 mod settings;
@@ -126,6 +127,14 @@ fn build_ui(app: &Application, repo_root: PathBuf, data_dir: PathBuf) -> Result<
     let (tray_tx, tray_rx) = async_channel::unbounded::<crate::tray::TrayAction>();
 
     let mention_ui = Rc::new(mentions::MentionUi::new(&shell.composer.root));
+    let msg_search = Rc::new(message_search::SearchUi::new());
+    let search_btn = shell.search_btn.clone();
+    // Find bar right below the chat header.
+    if let Some(header) = shell.conversation.first_child() {
+        shell
+            .conversation
+            .insert_child_after(&msg_search.bar, Some(&header));
+    }
     let state = AppState {
         app: app.clone(),
         sidecar: sidecar.clone(),
@@ -189,6 +198,7 @@ fn build_ui(app: &Application, repo_root: PathBuf, data_dir: PathBuf) -> Result<
         msg_reactions: Rc::new(RefCell::new(HashMap::new())),
         reaction_slots: Rc::new(RefCell::new(HashMap::new())),
         drafts: Rc::new(RefCell::new(HashMap::new())),
+        msg_search,
         jump_banner_btn: shell.jump_banner_btn,
         jump_banner_label: shell.jump_banner_label,
         pending: Rc::new(RefCell::new(HashMap::new())),
@@ -259,6 +269,8 @@ fn build_ui(app: &Application, repo_root: PathBuf, data_dir: PathBuf) -> Result<
     apply_ui_language(&state);
     apply_ui_motion(&state);
     wire_sidebar(&state);
+    search_btn.set_tooltip_text(Some(&crate::i18n::t("search_in_chat")));
+    message_search::wire(&state, &search_btn);
     wire_composer_narrow(&state);
     wire_actions(&state);
     wire_scroll_pin(&state);
@@ -1403,7 +1415,16 @@ fn wire_actions(state: &AppState) {
     esc_win.set_propagation_phase(gtk::PropagationPhase::Capture);
     esc_win.connect_key_pressed(move |_, key, _, _| {
         if key == gdk::Key::Escape && state_chat_open(&s) {
-            dismiss_new_marker(&s);
+            // Innermost first: @ picker, find bar, reply, then "New" marker.
+            if mentions::is_open(&s) {
+                mentions::reset_popup(&s);
+            } else if s.msg_search.bar.is_search_mode() {
+                message_search::close(&s);
+            } else if s.replying_to.borrow().is_some() {
+                messages::cancel_reply(&s);
+            } else {
+                dismiss_new_marker(&s);
+            }
             return glib::Propagation::Stop;
         }
         glib::Propagation::Proceed
@@ -1724,6 +1745,7 @@ fn open_chat(state: &AppState, chat: &ChatInfo) {
     state.live_msgs.borrow_mut().clear();
     messages::cancel_reply(state);
     mentions::reset(state);
+    message_search::close(state);
     *state.msg_list_fp.borrow_mut() = None;
     match state.sidecar.fetch_messages(&chat.mid, 40) {
         Ok(id) => {

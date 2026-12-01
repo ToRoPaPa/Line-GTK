@@ -108,6 +108,11 @@ fn hide(state: &AppState) {
     }
 }
 
+/// Close the picker, keeping the picks (Esc).
+pub(super) fn reset_popup(state: &AppState) {
+    hide(state);
+}
+
 /// Forget picks and close the picker (chat switched).
 pub(super) fn reset(state: &AppState) {
     state.mention_ui.picked.borrow_mut().clear();
