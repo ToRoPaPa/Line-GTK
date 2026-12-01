@@ -11,14 +11,19 @@ LINE 官方 Chrome 擴充功能將於 2027-01-26 停止服務，Linux 上就沒�
   - Line-GTK 傳出的群組訊息，手機和其他電腦現在都能正常解密（根本原因回報為 [evex-dev/linejs#301](https://github.com/evex-dev/linejs/issues/301)，上游已在 linejs 3.6.13 修正，本專案已升級）。
   - 對方換過加密金鑰後的舊訊息也能解開。
   - 登入前的加密訊息無法解密時，會顯示說明，不再顯示 `(none)`。
-- **聊天清單**：仿官方 App 的版面，顯示最後一則訊息、時間、未讀數、群組名稱與發言者。
-- **訊息**：已讀狀態、LINE 表情貼（sticon）、網址預覽，送出速度也更快。
-- **收回訊息**：右鍵選單可收回自己 24 小時內的訊息，或複製文字；別人收回的訊息會顯示「XXX已收回訊息」，與官方 App 相同。
+- **聊天清單**：仿官方 App 的版面，顯示最後一則訊息、時間、未讀數、群組名稱與發言者；右鍵可置頂或隱藏聊天室，並可依好友／群組／官方帳號篩選。
+- **訊息**：已讀狀態、LINE 表情貼（sticon）、網址預覽、位置資訊卡片，送出速度也更快；往上捲動會自動載入更早的訊息。
+- **右鍵選單**：表情回應、引用回覆、複製、收回（24 小時內）、圖片影片另存新檔／在資料夾中顯示／複製圖片。別人收回的訊息會顯示「XXX已收回訊息」，與官方 App 相同。
+- **群組 @提及**：輸入 @ 選擇成員或「所有人」；被提及時，即使群組已關閉通知也會提醒。
+- **搜尋與草稿**：Ctrl+F 搜尋目前聊天室已載入的訊息；切換聊天室時，未送出的文字會保留。
+- **通知直接回覆**：桌面通知上的「回覆」按鈕會開啟小視窗，不用切換聊天室。
 - **連線**：睡眠喚醒或斷線恢復後自動重新同步，剛送出的訊息不會被蓋掉。
 - **桌面整合**：工作列未讀數字、只允許開一個視窗。
 - **輸入框**：預設一行，按 Shift+Enter 才往下擴展；打開聊天室會自動 focus 到輸入框。
 - **設定**：快取頁面顯示各類快取大小，並可清除網址預覽快取。
-- **其他**：修正 QR 登入；減少啟動時的請求量，降低被 LINE 判定異常的風險；關閉程式時一併結束背景 sidecar。
+- **其他**：修正 QR 登入；減少啟動時的請求量，降低被 LINE 判定異常的風險；關閉程式時一併結束背景 sidecar；登入資料原子寫入並保存更新後的權杖，開機時網路還沒好會自動重試；下載與圖片解碼設有大小上限。
+
+部分功能參考並移植自其他 fork（[WindyWin](https://github.com/WindyWin/Line-GTK)、[TangerineNightmare/line-gtk-super](https://github.com/TangerineNightmare/line-gtk-super)、[yu88569](https://github.com/yu88569/Line-yux)、[Coded5](https://github.com/Coded5/Line-GTK)、[urguide](https://github.com/urguide/line-rust)），來源記載於各 commit 訊息中。
 
 ## What this fork changes
 
@@ -29,14 +34,19 @@ The official LINE Chrome extension shuts down on 2027-01-26, leaving Linux witho
   - Group messages sent from Line-GTK now decrypt on phones and other desktops (root cause reported as [evex-dev/linejs#301](https://github.com/evex-dev/linejs/issues/301), fixed upstream in linejs 3.6.13, which this fork uses).
   - Messages sealed with a contact's rotated key decrypt again.
   - Messages sealed before this login show an explanation instead of `(none)`.
-- **Chat list** in the style of the official app: last message, time, unread count, group names and senders.
-- **Messages**: read receipts, LINE emoji (sticons), link previews, and faster sending.
-- **Unsend**: right-click to unsend your own messages (within 24 hours) or copy text; messages unsent by others show "… unsent a message", as in the LINE apps.
+- **Chat list** in the style of the official app: last message, time, unread count, group names and senders; right-click to pin or hide a chat, and filter by friends / groups / official accounts.
+- **Messages**: read receipts, LINE emoji (sticons), link previews, location cards, and faster sending; scrolling up loads older messages.
+- **Message menu** (right-click): reactions, quoted replies, copy, unsend (within 24 hours), and Save as / Show in folder / Copy image for media. Messages unsent by others show "… unsent a message", as in the LINE apps.
+- **Group @mentions**: type @ to pick a member or "All"; a mention still notifies in a muted group.
+- **Search and drafts**: Ctrl+F searches the loaded messages of the open chat; unsent text is kept per chat.
+- **Reply from notifications**: a Reply button on desktop notifications opens a small reply window.
 - **Connection**: re-syncs after suspend or a network drop, and just-sent messages are no longer lost from the open thread.
 - **Desktop**: unread badge on the taskbar, single instance.
 - **Composer** starts at one line and grows on Shift+Enter; opening a chat focuses it.
 - **Settings** show the size of each cache, with a new link-preview cache.
-- **Other**: QR login fix, fewer startup requests (less likely to look unusual to LINE), and the sidecar exits with the app.
+- **Other**: QR login fix, fewer startup requests (less likely to look unusual to LINE), the sidecar exits with the app, the session file is written atomically and refreshed tokens are saved, boot restore retries while the network comes up, and downloads and image decoding are bounded.
+
+Some features are ported from or based on other forks ([WindyWin](https://github.com/WindyWin/Line-GTK), [TangerineNightmare/line-gtk-super](https://github.com/TangerineNightmare/line-gtk-super), [yu88569](https://github.com/yu88569/Line-yux), [Coded5](https://github.com/Coded5/Line-GTK), [urguide](https://github.com/urguide/line-rust)); each commit message names its source.
 
 編譯與安裝方式請見下方 [Build and run](#build-and-run) / See [Build and run](#build-and-run) below.
 
