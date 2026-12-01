@@ -1,3 +1,53 @@
+> **This is a fork of [MidnightTale/Line-GTK](https://github.com/MidnightTale/Line-GTK)** with Traditional Chinese (Taiwan) support and stability fixes. All credit for the original client goes to its author.
+>
+> **本專案 fork 自 [MidnightTale/Line-GTK](https://github.com/MidnightTale/Line-GTK)**，加上繁體中文介面與穩定性改進。原始程式的功勞屬於原作者。
+
+## 這個 fork 改了什麼
+
+LINE 官方 Chrome 擴充功能將於 2027-01-26 停止服務，Linux 上就沒有官方的使用方式了。這個 fork 的目標是讓 Line-GTK 成為能日常使用的 Linux LINE 用戶端。
+
+- **繁體中文（台灣）介面**
+- **Letter Sealing（端對端加密）相容性修正**
+  - Line-GTK 傳出的群組訊息，手機和其他電腦現在都能正常解密（根本原因已回報給 linejs：[evex-dev/linejs#301](https://github.com/evex-dev/linejs/issues/301)）。
+  - 對方換過加密金鑰後的舊訊息也能解開。
+  - 登入前的加密訊息無法解密時，會顯示說明，不再顯示 `(none)`。
+- **聊天清單**：仿官方 App 的版面，顯示最後一則訊息、時間、未讀數、群組名稱與發言者。
+- **訊息**：已讀狀態、LINE 表情貼（sticon）、網址預覽，送出速度也更快。
+- **連線**：睡眠喚醒或斷線恢復後自動重新同步，剛送出的訊息不會被蓋掉。
+- **桌面整合**：工作列未讀數字、只允許開一個視窗。
+- **輸入框**：預設一行，按 Shift+Enter 才往下擴展；打開聊天室會自動 focus 到輸入框。
+- **設定**：快取頁面顯示各類快取大小，並可清除網址預覽快取。
+- **其他**：修正 QR 登入；減少啟動時的請求量，降低被 LINE 判定異常的風險；關閉程式時一併結束背景 sidecar。
+
+## What this fork changes
+
+The official LINE Chrome extension shuts down on 2027-01-26, leaving Linux without an official client. This fork aims to make Line-GTK usable as a daily driver.
+
+- **Traditional Chinese (Taiwan) UI**
+- **Letter Sealing (E2EE) interop fixes**
+  - Group messages sent from Line-GTK now decrypt on phones and other desktops (root cause reported upstream as [evex-dev/linejs#301](https://github.com/evex-dev/linejs/issues/301)).
+  - Messages sealed with a contact's rotated key decrypt again.
+  - Messages sealed before this login show an explanation instead of `(none)`.
+- **Chat list** in the style of the official app: last message, time, unread count, group names and senders.
+- **Messages**: read receipts, LINE emoji (sticons), link previews, and faster sending.
+- **Connection**: re-syncs after suspend or a network drop, and just-sent messages are no longer lost from the open thread.
+- **Desktop**: unread badge on the taskbar, single instance.
+- **Composer** starts at one line and grows on Shift+Enter; opening a chat focuses it.
+- **Settings** show the size of each cache, with a new link-preview cache.
+- **Other**: QR login fix, fewer startup requests (less likely to look unusual to LINE), and the sidecar exits with the app.
+
+```bash
+git clone -b zh-tw-improvements https://github.com/ToRoPaPa/Line-GTK.git
+cd Line-GTK
+cargo build --release
+./target/release/line-gtk
+```
+
+> Unofficial client, not affiliated with LY Corporation. Use at your own risk.
+> 非官方用戶端，與 LY Corporation 無關，使用風險請自行評估。
+
+---
+
 Unofficial native LINE client for Linux. GTK4 / Libadwaita UI with a Deno protocol sidecar ([linejs](https://github.com/evex-dev/linejs)).
 
 
