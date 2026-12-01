@@ -38,13 +38,25 @@ pub(super) fn pinned_first(state: &AppState, chats: &mut [ChatInfo]) {
     chats.sort_by_key(|c| !is_pinned(state, &c.mid));
 }
 
+/// The selected categories in the saved filter ("friends,groups"); none
+/// selected (or "all") means every chat.
+fn selected_categories(filter: &str) -> Vec<&str> {
+    filter
+        .split(',')
+        .map(str::trim)
+        .filter(|c| matches!(*c, "friends" | "groups" | "official"))
+        .collect()
+}
+
 fn category_matches(filter: &str, chat: &ChatInfo) -> bool {
-    match filter {
-        "friends" => chat.kind == "dm" && chat.mid.starts_with('u'),
-        "groups" => chat.kind == "group" || is_group_mid(&chat.mid),
-        "official" => chat.kind == "bot",
-        _ => true,
-    }
+    let selected = selected_categories(filter);
+    selected.is_empty()
+        || selected.iter().any(|c| match *c {
+            "friends" => chat.kind == "dm" && chat.mid.starts_with('u'),
+            "groups" => chat.kind == "group" || is_group_mid(&chat.mid),
+            "official" => chat.kind == "bot",
+            _ => false,
+        })
 }
 
 /// Search text, category and hidden state together decide row visibility.
@@ -176,32 +188,74 @@ pub(super) fn wire(state: &AppState) {
         .margin_top(4)
         .margin_bottom(4)
         .build();
+    // Categories toggle on their own, so several can be on at once (friends
+    // and groups, say). "All" is on exactly when none is, and clears them.
     let current = state.config.borrow().chat_filter.clone();
-    let mut group: Option<gtk::ToggleButton> = None;
-    for (key, label) in FILTERS {
-        let button = gtk::ToggleButton::builder()
-            .label(crate::i18n::t(label))
-            .active(current == key || (key == "all" && current.is_empty()))
-            .css_classes(["flat"])
-            .build();
-        if let Some(first) = group.as_ref() {
-            button.set_group(Some(first));
-        } else {
-            group = Some(button.clone());
-        }
-        let s = state.clone();
+    let selected = selected_categories(&current);
+    let buttons: Rc<Vec<(&'static str, gtk::ToggleButton)>> = Rc::new(
+        FILTERS
+            .iter()
+            .map(|(key, label)| {
+                let active = if *key == "all" {
+                    selected.is_empty()
+                } else {
+                    selected.contains(key)
+                };
+                let button = gtk::ToggleButton::builder()
+                    .label(crate::i18n::t(label))
+                    .active(active)
+                    .css_classes(["flat"])
+                    .build();
+                bar.append(&button);
+                (*key, button)
+            })
+            .collect(),
+    );
+    let syncing = Rc::new(std::cell::Cell::new(false));
+    for (key, button) in buttons.iter() {
+        let (s, all, syncing, key) = (state.clone(), buttons.clone(), syncing.clone(), *key);
         button.connect_toggled(move |b| {
-            if !b.is_active() {
+            if syncing.get() {
                 return;
             }
+            syncing.set(true);
+            let set = |k: &str, on: bool| {
+                if let Some((_, other)) = all.iter().find(|(x, _)| *x == k) {
+                    other.set_active(on);
+                }
+            };
+            if key == "all" {
+                // "All" can only be turned on; doing so clears the categories.
+                b.set_active(true);
+                for (k, _) in all.iter().filter(|(k, _)| *k != "all") {
+                    set(k, false);
+                }
+            }
+            let mut chosen: Vec<&str> = all
+                .iter()
+                .filter(|(k, btn)| *k != "all" && btn.is_active())
+                .map(|(k, _)| *k)
+                .collect();
+            // Every category on is the same as all.
+            if chosen.len() == all.len() - 1 {
+                for (k, _) in all.iter().filter(|(k, _)| *k != "all") {
+                    set(k, false);
+                }
+                chosen.clear();
+            }
+            set("all", chosen.is_empty());
+            syncing.set(false);
             {
                 let mut cfg = s.config.borrow_mut();
-                cfg.chat_filter = key.to_string();
+                cfg.chat_filter = if chosen.is_empty() {
+                    "all".into()
+                } else {
+                    chosen.join(",")
+                };
                 cfg.save(&s.data_dir);
             }
             refilter(&s);
         });
-        bar.append(&button);
     }
     if let Some(sidebar) = state.search_entry.parent().and_downcast::<gtk::Box>() {
         sidebar.insert_child_after(&bar, Some(&state.search_entry));
@@ -270,4 +324,36 @@ fn show_chat_menu(state: &AppState, chat: &ChatInfo, x: f64, y: f64) {
         glib::idle_add_local_once(move || p.unparent());
     });
     popover.popup();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn chat(mid: &str, kind: &str) -> ChatInfo {
+        ChatInfo {
+            mid: mid.into(),
+            name: String::new(),
+            kind: kind.into(),
+            avatar_path: None,
+            last_activity: 0,
+            unread: 0,
+            preview: String::new(),
+            muted: false,
+        }
+    }
+
+    #[test]
+    fn categories_combine() {
+        let friend = chat("u1", "dm");
+        let group = chat("c1", "group");
+        let bot = chat("u2", "bot");
+        assert!(category_matches("all", &bot));
+        assert!(category_matches("", &bot));
+        assert!(category_matches("friends,groups", &friend));
+        assert!(category_matches("friends,groups", &group));
+        assert!(!category_matches("friends,groups", &bot));
+        assert!(category_matches("groups", &group));
+        assert!(!category_matches("groups", &friend));
+    }
 }

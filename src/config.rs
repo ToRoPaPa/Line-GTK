@@ -68,7 +68,8 @@ pub struct AppConfig {
     pub pinned_chats: Vec<String>,
     /// Chats hidden from the list until their next message, by mid.
     pub hidden_chats: Vec<String>,
-    /// Chat list category: all | friends | groups | official.
+    /// Chat list categories shown, comma-separated (friends,groups,official);
+    /// "all" or empty shows every chat.
     pub chat_filter: String,
 }
 
