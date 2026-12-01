@@ -551,6 +551,24 @@ fn show_message_menu(state: &AppState, widget: &gtk::Box, msg: &MessageInfo, x: 
             start_reply(&state, &msg);
         });
     }
+    let media = msg.content_type.to_ascii_uppercase();
+    if !msg.unsent && matches!(media.as_str(), "IMAGE" | "VIDEO" | "FILE" | "AUDIO") {
+        let mut actions = vec![
+            ("save_as", "menu_save_as"),
+            ("reveal", "menu_show_in_folder"),
+        ];
+        if media == "IMAGE" {
+            actions.insert(0, ("copy_image", "menu_copy_image"));
+        }
+        for (action, label) in actions {
+            let button = item(&crate::i18n::t(label));
+            let (state, popover, msg) = (state.clone(), popover.clone(), msg.clone());
+            button.connect_clicked(move |_| {
+                popover.popdown();
+                request_media_download(&state, &msg, action);
+            });
+        }
+    }
     if can_copy {
         let button = item(&crate::i18n::t("menu_copy"));
         let (state, popover, text) = (state.clone(), popover.clone(), msg.text.clone());

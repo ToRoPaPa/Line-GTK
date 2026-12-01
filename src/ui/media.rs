@@ -147,7 +147,8 @@ pub(super) fn request_media_download(state: &AppState, msg: &MessageInfo, action
         .get(&msg.id)
         .cloned()
         .unwrap_or_else(|| msg.clone());
-    let for_viewer = action == "open_viewer";
+    // Viewer and image copy want the full image, not the chat thumbnail.
+    let for_viewer = action == "open_viewer" || action == "copy_image";
     if let Some(path) = local_media_path(&msg, for_viewer) {
         finish_media_action(
             state,
@@ -188,6 +189,25 @@ pub(super) fn finish_media_action(
     match action {
         "open_viewer" => open_media_viewer(state, path, content_type, suggest_name),
         "save_dialog" => save_media_as(state, path, suggest_name, content_type),
+        "save_as" => save_media_with(state, path, suggest_name, content_type, true),
+        "reveal" => {
+            gtk::FileLauncher::new(Some(&gio::File::for_path(path))).open_containing_folder(
+                Some(&state.window),
+                None::<&gio::Cancellable>,
+                |_| {},
+            );
+        }
+        "copy_image" => {
+            let texture = crate::sticker_anim::safe_image_info(path)
+                .and_then(|_| gdk::Texture::from_filename(path).ok());
+            match texture {
+                Some(texture) => {
+                    state.window.clipboard().set_texture(&texture);
+                    toast(state, &crate::i18n::t("copied"));
+                }
+                None => toast(state, &crate::i18n::t("media_unsupported_preview")),
+            }
+        }
         "play_audio" => {
             if let Err(e) = play_audio_file(path, &state.config.borrow().audio_output) {
                 toast(
@@ -217,6 +237,18 @@ pub(super) fn copy_media_to_dest(state: &AppState, src: &str, dest: &std::path::
 }
 
 pub(super) fn save_media_as(state: &AppState, path: &str, suggest_name: &str, content_type: &str) {
+    save_media_with(state, path, suggest_name, content_type, false);
+}
+
+/// Save a media file: straight into the download folder, or through a save
+/// dialog when `always_ask` or the "ask every time" setting says so.
+fn save_media_with(
+    state: &AppState,
+    path: &str,
+    suggest_name: &str,
+    content_type: &str,
+    always_ask: bool,
+) {
     let cfg = state.config.borrow().clone();
     let dest_dir = cfg.download_dir_for(content_type);
     if let Err(e) = std::fs::create_dir_all(&dest_dir) {
@@ -227,7 +259,7 @@ pub(super) fn save_media_as(state: &AppState, path: &str, suggest_name: &str, co
         return;
     }
 
-    if !cfg.download_ask_every_time {
+    if !cfg.download_ask_every_time && !always_ask {
         let dest = downloads::unique_download_dest(&dest_dir, suggest_name);
         copy_media_to_dest(state, path, &dest);
         return;
