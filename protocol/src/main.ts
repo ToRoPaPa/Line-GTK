@@ -303,6 +303,7 @@ const listener = createListener({
   upsertChatFromMessage,
   hydrateLiveMedia,
   upsertChatFromContact,
+  onMessageDestroyed: messageDestroyed,
   decorateMessages: decorateSenders,
   onReconnected: () => {
     // Give the new push connection a moment, then refresh from the server.
@@ -1817,6 +1818,62 @@ async function upsertChatFromMessage(message: Json) {
   }
 }
 
+const MID_RE = /^[ucr][0-9a-f]{32}$/;
+
+/**
+ * A message was unsent: DESTROY_MESSAGE when we unsent it (from any of our
+ * devices), NOTIFIED_DESTROY_MESSAGE when someone else did. LINE puts the
+ * chat and the message id in the op params; the order is not documented,
+ * so pick them by shape and fall back to the message caches for the chat.
+ * Drops the message from the caches and tells the UI.
+ */
+async function messageDestroyed(op: { type: string; params: string[] }) {
+  const me = myMid();
+  const messageId = op.params.find((p) => /^\d{10,}$/.test(p)) ?? "";
+  if (!messageId) {
+    console.error("[unsend] no message id in", op.type);
+    return;
+  }
+  const mids = op.params.filter((p) => MID_RE.test(p) && p !== me);
+  let chatMid = mids.find((p) => !p.startsWith("u")) ?? mids[0] ?? "";
+  let from = "";
+  const holds = (list?: Json[] | null) =>
+    list?.find((m) => String(m.id) === messageId);
+  for (const [mid, entry] of msgCache) {
+    const hit = holds(entry.messages);
+    if (hit && (!chatMid || mid === chatMid)) {
+      chatMid = mid;
+      from = String(hit.from ?? "");
+      break;
+    }
+  }
+  if (chatMid) {
+    const disk = await loadDiskMessages(chatMid);
+    const hit = holds(disk);
+    if (hit) {
+      from ||= String(hit.from ?? "");
+      await saveDiskMessages(
+        chatMid,
+        disk!.filter((m) => String(m.id) !== messageId),
+      );
+    }
+    // Also bumps the generation, so a history fetch already in flight
+    // doesn't cache the list that still has this message.
+    msgCache.delete(chatMid);
+  }
+  const mine = op.type === "DESTROY_MESSAGE" || (!!from && from === me);
+  const wasLast = !!chatMid &&
+    String(boxCursor.get(chatMid)?.messageId ?? "") === messageId;
+  console.error(
+    "[unsend]",
+    op.type,
+    chatMid.slice(0, 8) || "?",
+    mine ? "mine" : "theirs",
+    wasLast ? "last" : "",
+  );
+  emitEvent("message_unsent", { chatMid, messageId, mine, from, wasLast });
+}
+
 /**
  * A contact changed (profile update, friend added): refresh the name and
  * picture of its chat row. Never creates a row or reorders the list; the
@@ -2078,6 +2135,30 @@ async function handle(req: Json) {
       case "list_stickers":
         await stickers.list(id);
         break;
+      case "unsend_message": {
+        const messageId = String(params.messageId ?? "");
+        const chatMid = String(params.chatMid ?? "");
+        if (!client) {
+          fail(id, "not_logged_in");
+          break;
+        }
+        if (!/^\d{10,}$/.test(messageId)) {
+          fail(id, "invalid_message_id");
+          break;
+        }
+        try {
+          await client.base.talk.unsendMessage({ messageId });
+          ok(id, { messageId });
+          // Update right away; the DESTROY_MESSAGE push echo is a no-op then.
+          await messageDestroyed({
+            type: "DESTROY_MESSAGE",
+            params: [chatMid, messageId, ""],
+          });
+        } catch (e) {
+          fail(id, e instanceof Error ? e.message : String(e));
+        }
+        break;
+      }
       case "mark_read":
         await commands.markRead(
           id,

@@ -232,6 +232,15 @@ pub enum ProtocolEvent {
         user_mid: String,
         message_id: String,
     },
+    /// A message was unsent, by us (`mine`) or by its sender.
+    MessageUnsent {
+        chat_mid: String,
+        message_id: String,
+        mine: bool,
+        from: String,
+        /// It was the newest message of the chat (update the list preview).
+        was_last: bool,
+    },
     /// Last read message id per member (excluding us) for one chat.
     ReadState {
         chat_mid: String,

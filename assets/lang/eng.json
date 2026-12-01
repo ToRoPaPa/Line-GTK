@@ -354,5 +354,15 @@
   "weekday_3": "Thu",
   "weekday_4": "Fri",
   "weekday_5": "Sat",
-  "weekday_6": "Sun"
+  "weekday_6": "Sun",
+  "menu_copy": "Copy",
+  "copied": "Copied",
+  "menu_unsend": "Unsend",
+  "unsend_heading": "Unsend this message?",
+  "unsend_body": "It will be replaced with \"Message unsent\" for everyone. Only messages sent within the last 24 hours can be unsent.",
+  "unsend_cancel": "Cancel",
+  "unsend_failed": "Couldn't unsend the message: {error}",
+  "unsent_by_you": "You unsent a message",
+  "unsent_by": "{name} unsent a message",
+  "unsent_by_them": "A message was unsent"
 }

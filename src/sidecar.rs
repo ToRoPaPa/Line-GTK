@@ -355,6 +355,13 @@ impl Sidecar {
         )
     }
 
+    pub fn unsend_message(&self, chat_mid: &str, message_id: &str) -> Result<u64> {
+        self.request(
+            "unsend_message",
+            Some(json!({ "chatMid": chat_mid, "messageId": message_id })),
+        )
+    }
+
     pub fn mute_chat(&self, mid: &str, muted: bool) -> Result<u64> {
         self.request("mute_chat", Some(json!({ "mid": mid, "muted": muted })))
     }
@@ -667,6 +674,25 @@ fn read_loop<R: std::io::Read>(
                                 .and_then(|v| v.as_i64())
                                 .unwrap_or(0),
                         },
+                        "message_unsent" => {
+                            let s = |k: &str| {
+                                resp.extra
+                                    .get(k)
+                                    .and_then(|v| v.as_str())
+                                    .unwrap_or_default()
+                                    .to_string()
+                            };
+                            let b = |k: &str| {
+                                resp.extra.get(k).and_then(|v| v.as_bool()).unwrap_or(false)
+                            };
+                            ProtocolEvent::MessageUnsent {
+                                chat_mid: s("chatMid"),
+                                message_id: s("messageId"),
+                                mine: b("mine"),
+                                from: s("from"),
+                                was_last: b("wasLast"),
+                            }
+                        }
                         "chat_mute" => ProtocolEvent::ChatMute {
                             mid: resp
                                 .extra

@@ -23,6 +23,11 @@ export type ListenerRuntime = {
     chatMid: string,
   ) => Promise<void>;
   upsertChatFromContact: (mid: string) => Promise<void>;
+  /** A message was unsent (by us on any device, or by someone else). */
+  onMessageDestroyed: (op: {
+    type: string;
+    params: string[];
+  }) => Promise<void>;
   /** Called after the push loop is re-opened (not on the first start). */
   onReconnected: () => void;
   /** Adds sender name / avatar for group messages. */
@@ -43,6 +48,7 @@ export function createListener(runtime: ListenerRuntime) {
     upsertChatFromMessage,
     hydrateLiveMedia,
     upsertChatFromContact,
+    onMessageDestroyed,
     emitEvent,
   } = runtime;
 
@@ -96,7 +102,16 @@ export function createListener(runtime: ListenerRuntime) {
     }) => {
       try {
         const type = String(op?.type ?? "");
-        if (type === "NOTIFIED_READ_MESSAGE") {
+        if (
+          type === "DESTROY_MESSAGE" || type === "NOTIFIED_DESTROY_MESSAGE"
+        ) {
+          void onMessageDestroyed({
+            type,
+            params: [op.param1, op.param2, op.param3].map((p) =>
+              String(p ?? "")
+            ),
+          });
+        } else if (type === "NOTIFIED_READ_MESSAGE") {
           emitEvent("read_receipt", {
             chatMid: String(op.param1 ?? ""),
             userMid: String(op.param2 ?? ""),

@@ -254,6 +254,48 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
         } => {
             apply_peer_read(state, &chat_mid, &user_mid, &message_id);
         }
+        ProtocolEvent::MessageUnsent {
+            chat_mid,
+            message_id,
+            mine,
+            from,
+            was_last,
+        } => {
+            // Our own unsend reports twice (command reply, then push echo).
+            if state.unsent_notes.borrow().contains_key(&message_id) {
+                return;
+            }
+            let shown = state
+                .msg_rows
+                .borrow()
+                .get(&message_id)
+                .map(|(_, m)| (m.mine, m.sender_name.clone()));
+            let mine = mine || shown.as_ref().is_some_and(|(m, _)| *m);
+            let name = if is_group_mid(&chat_mid) {
+                shown.and_then(|(_, n)| n).or_else(|| {
+                    let n = peer_display_name(state, &from);
+                    (!from.is_empty() && n != from).then_some(n)
+                })
+            } else {
+                let n = peer_display_name(state, &chat_mid);
+                (n != chat_mid).then_some(n)
+            };
+            let note = messages::unsent_note(mine, name.as_deref());
+            messages::mark_message_unsent(state, &message_id, &note);
+            if was_last && !chat_mid.is_empty() {
+                if let Some(label) = state.chat_previews.borrow().get(&chat_mid) {
+                    label.set_text(&note);
+                }
+                if let Some(chat) = state
+                    .chats
+                    .borrow_mut()
+                    .iter_mut()
+                    .find(|c| c.mid == chat_mid)
+                {
+                    chat.preview = note;
+                }
+            }
+        }
         ProtocolEvent::ReadState { chat_mid, readers } => {
             for (user_mid, message_id) in readers {
                 record_peer_read(state, &chat_mid, &user_mid, &message_id);
@@ -557,6 +599,11 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
                             .unwrap_or(&crate::i18n::t("friends_load_failed")),
                     );
                 }
+                if matches!(pending, Some(Pending::Unsend)) {
+                    let err = error.as_deref().unwrap_or("request failed");
+                    toast(state, &crate::i18n::tf("unsend_failed", &[("error", err)]));
+                    return;
+                }
                 if let Some(Pending::Send { placeholder_id, .. }) = pending.as_ref() {
                     hide_upload_progress(state);
                     remove_pending_placeholder(state, placeholder_id);
@@ -628,6 +675,8 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
                 Some(Pending::ListStickers) => {
                     fill_sticker_popover(state, &result);
                 }
+                // The sidecar follows up with a message_unsent event.
+                Some(Pending::Unsend) => {}
                 Some(Pending::DownloadMedia {
                     action,
                     content_type,

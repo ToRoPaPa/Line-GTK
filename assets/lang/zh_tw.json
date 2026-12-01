@@ -354,5 +354,15 @@
   "weekday_3": "星期四",
   "weekday_4": "星期五",
   "weekday_5": "星期六",
-  "weekday_6": "星期日"
+  "weekday_6": "星期日",
+  "menu_copy": "複製",
+  "copied": "已複製",
+  "menu_unsend": "收回",
+  "unsend_heading": "要收回這則訊息嗎？",
+  "unsend_body": "所有人的聊天室都會改成顯示「已收回訊息」。只能收回 24 小時內傳送的訊息。",
+  "unsend_cancel": "取消",
+  "unsend_failed": "無法收回訊息：{error}",
+  "unsent_by_you": "你已收回訊息",
+  "unsent_by": "{name}已收回訊息",
+  "unsent_by_them": "對方已收回訊息"
 }

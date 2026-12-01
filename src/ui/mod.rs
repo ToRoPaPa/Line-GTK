@@ -183,6 +183,8 @@ fn build_ui(app: &Application, repo_root: PathBuf, data_dir: PathBuf) -> Result<
         pending: Rc::new(RefCell::new(HashMap::new())),
         pending_rows: Rc::new(RefCell::new(HashMap::new())),
         live_msgs: Rc::new(RefCell::new(Vec::new())),
+        msg_rows: Rc::new(RefCell::new(HashMap::new())),
+        unsent_notes: Rc::new(RefCell::new(HashMap::new())),
         restarting: Rc::new(RefCell::new(false)),
         recovery_attempts: Rc::new(RefCell::new(0)),
         repo_root,

@@ -90,6 +90,11 @@ pub(super) struct AppState {
     /// since it was opened. A history fetch that was already in flight
     /// returns a list without them; `apply_messages` puts them back.
     pub live_msgs: Rc<RefCell<Vec<MessageInfo>>>,
+    /// Rows of the open thread by message id, with the message they show.
+    pub msg_rows: Rc<RefCell<HashMap<String, (gtk::ListBoxRow, MessageInfo)>>>,
+    /// Message id -> "已收回訊息" notice, for messages unsent this session, so
+    /// a cached copy that still has the message shows the notice instead.
+    pub unsent_notes: Rc<RefCell<HashMap<String, String>>>,
     pub restarting: Rc<RefCell<bool>>,
     pub recovery_attempts: Rc<RefCell<u8>>,
     pub repo_root: PathBuf,
@@ -170,6 +175,7 @@ pub(super) enum Pending {
         placeholder_id: String,
     },
     ListStickers,
+    Unsend,
     DownloadMedia {
         message_id: String,
         action: String,

@@ -97,12 +97,176 @@ fn keep_live_messages(state: &AppState, messages: &mut Vec<MessageInfo>) {
     messages.extend(live.iter().cloned());
 }
 
+/// LINE only lets a sender unsend within 24 hours.
+const UNSEND_WINDOW_MS: i64 = 24 * 60 * 60 * 1000;
+
+fn unsent_label(note: &str) -> gtk::Label {
+    gtk::Label::builder()
+        .label(note)
+        .halign(gtk::Align::Center)
+        .css_classes(["line-day-sep", "line-unsent"])
+        .build()
+}
+
+fn unsent_row(note: &str) -> gtk::ListBoxRow {
+    let row = gtk::ListBoxRow::builder()
+        .selectable(false)
+        .activatable(false)
+        .css_classes(["line-day-sep-row"])
+        .build();
+    row.set_child(Some(&unsent_label(note)));
+    row
+}
+
+/// "你已收回訊息" / "{name}已收回訊息", like the LINE apps.
+pub(super) fn unsent_note(mine: bool, name: Option<&str>) -> String {
+    match (mine, name) {
+        (true, _) => crate::i18n::t("unsent_by_you"),
+        (false, Some(name)) if !name.is_empty() => crate::i18n::tf("unsent_by", &[("name", name)]),
+        _ => crate::i18n::t("unsent_by_them"),
+    }
+}
+
+/// Replace a message in the open thread with the unsent notice, and keep it
+/// that way if a stale list shows the message again this session.
+pub(super) fn mark_message_unsent(state: &AppState, message_id: &str, note: &str) {
+    state
+        .unsent_notes
+        .borrow_mut()
+        .insert(message_id.to_string(), note.to_string());
+    state.live_msgs.borrow_mut().retain(|m| m.id != message_id);
+    state.receipt_slots.borrow_mut().remove(message_id);
+    state.media_slots.borrow_mut().remove(message_id);
+    state.media_msgs.borrow_mut().remove(message_id);
+    if let Some((row, _)) = state.msg_rows.borrow_mut().remove(message_id) {
+        row.set_css_classes(&["line-day-sep-row"]);
+        row.set_selectable(false);
+        row.set_activatable(false);
+        row.set_child(Some(&unsent_label(note)));
+    }
+}
+
+/// Right-click menu on a message: copy its text, unsend our own.
+fn attach_message_menu(state: &AppState, widget: &gtk::Box, msg: &MessageInfo) {
+    if msg.text.trim().is_empty() && !msg.mine {
+        return;
+    }
+    let click = gtk::GestureClick::builder()
+        .button(gtk::gdk::BUTTON_SECONDARY)
+        // Before the selectable label's own menu, which only offers copy.
+        .propagation_phase(gtk::PropagationPhase::Capture)
+        .build();
+    let state = state.clone();
+    let msg = msg.clone();
+    let target = widget.downgrade();
+    click.connect_pressed(move |gesture, _, x, y| {
+        let Some(widget) = target.upgrade() else {
+            return;
+        };
+        gesture.set_state(gtk::EventSequenceState::Claimed);
+        show_message_menu(&state, &widget, &msg, x, y);
+    });
+    widget.add_controller(click);
+}
+
+fn show_message_menu(state: &AppState, widget: &gtk::Box, msg: &MessageInfo, x: f64, y: f64) {
+    let can_copy = !msg.text.trim().is_empty();
+    let can_unsend = msg.mine
+        && msg.id.chars().all(|c| c.is_ascii_digit())
+        && msg.created_time > 0
+        && now_ms() - msg.created_time < UNSEND_WINDOW_MS;
+    if !can_copy && !can_unsend {
+        return;
+    }
+    let popover = gtk::Popover::builder().has_arrow(false).build();
+    popover.set_parent(widget);
+    popover.set_pointing_to(Some(&gtk::gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
+    let items = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .build();
+    let item = |label: &str| {
+        let button = gtk::Button::builder()
+            .label(label)
+            .css_classes(["flat"])
+            .build();
+        if let Some(child) = button.child().and_downcast::<gtk::Label>() {
+            child.set_xalign(0.0);
+        }
+        items.append(&button);
+        button
+    };
+    if can_copy {
+        let button = item(&crate::i18n::t("menu_copy"));
+        let (state, popover, text) = (state.clone(), popover.clone(), msg.text.clone());
+        button.connect_clicked(move |b| {
+            b.clipboard().set_text(&text);
+            popover.popdown();
+            toast(&state, &crate::i18n::t("copied"));
+        });
+    }
+    if can_unsend {
+        let button = item(&crate::i18n::t("menu_unsend"));
+        button.add_css_class("destructive-action");
+        let (state, popover, msg) = (state.clone(), popover.clone(), msg.clone());
+        button.connect_clicked(move |_| {
+            popover.popdown();
+            confirm_unsend(&state, &msg);
+        });
+    }
+    popover.set_child(Some(&items));
+    popover.connect_closed(|p| {
+        let p = p.clone();
+        glib::idle_add_local_once(move || p.unparent());
+    });
+    popover.popup();
+}
+
+fn confirm_unsend(state: &AppState, msg: &MessageInfo) {
+    let dialog = libadwaita::AlertDialog::new(
+        Some(&crate::i18n::t("unsend_heading")),
+        Some(&crate::i18n::t("unsend_body")),
+    );
+    dialog.add_response("cancel", &crate::i18n::t("unsend_cancel"));
+    dialog.add_response("unsend", &crate::i18n::t("menu_unsend"));
+    dialog.set_default_response(Some("cancel"));
+    dialog.set_close_response("cancel");
+    dialog.set_response_appearance("unsend", libadwaita::ResponseAppearance::Destructive);
+    let state_c = state.clone();
+    let chat_mid = if msg.to.is_empty() {
+        state.current_chat.borrow().clone().unwrap_or_default()
+    } else {
+        msg.to.clone()
+    };
+    let message_id = msg.id.clone();
+    dialog.connect_response(None, move |_, response| {
+        if response != "unsend" {
+            return;
+        }
+        match state_c.sidecar.unsend_message(&chat_mid, &message_id) {
+            Ok(id) => {
+                state_c.pending.borrow_mut().insert(id, Pending::Unsend);
+            }
+            Err(e) => toast(
+                &state_c,
+                &crate::i18n::tf("unsend_failed", &[("error", &e.to_string())]),
+            ),
+        }
+    });
+    dialog.present(Some(&state.window));
+}
+
 pub(super) fn append_message(state: &AppState, msg: &MessageInfo, live: bool) {
     if !msg.id.is_empty() && !state.seen_msg_ids.borrow_mut().insert(msg.id.clone()) {
         return;
     }
     if live && !msg.id.is_empty() {
         state.live_msgs.borrow_mut().push(msg.clone());
+    }
+    let unsent = state.unsent_notes.borrow().get(&msg.id).cloned();
+    if let Some(note) = unsent {
+        state.message_list.append(&unsent_row(&note));
+        *state.last_sender.borrow_mut() = None;
+        return;
     }
 
     // Prefer a path that already finished hydrating (race with list rebuild).
@@ -430,6 +594,13 @@ pub(super) fn append_message(state: &AppState, msg: &MessageInfo, live: bool) {
     };
 
     row.set_child(Some(&outer));
+    if !is_pending && !msg.id.is_empty() {
+        attach_message_menu(state, &outer, msg);
+        state
+            .msg_rows
+            .borrow_mut()
+            .insert(msg.id.clone(), (row.clone(), msg.clone()));
+    }
     if is_pending {
         row.add_css_class("line-msg-pending-row");
         state
@@ -1526,6 +1697,7 @@ pub(super) fn clear_messages(state: &AppState) {
     state.receipt_slots.borrow_mut().clear();
     state.msg_created.borrow_mut().clear();
     state.pending_rows.borrow_mut().clear();
+    state.msg_rows.borrow_mut().clear();
     *state.last_msg_day.borrow_mut() = None;
     *state.last_sender.borrow_mut() = None;
     state.seen_msg_ids.borrow_mut().clear();
