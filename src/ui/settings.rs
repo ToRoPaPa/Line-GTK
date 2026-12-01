@@ -2,6 +2,7 @@ use crate::config::{AppConfig, apply_animations, apply_font, apply_theme};
 use crate::i18n;
 use crate::sidecar::Sidecar;
 use gtk::gio;
+use gtk::glib;
 use gtk::prelude::*;
 use libadwaita::prelude::*;
 use std::cell::RefCell;
@@ -853,9 +854,35 @@ pub fn open_settings(parent: &impl IsA<gtk::Window>, deps: SettingsDeps) {
     retention_grp.add(&retention_row);
     cache_page.add(&retention_grp);
 
+    let size_rows: Rc<RefCell<Vec<(String, libadwaita::ActionRow)>>> =
+        Rc::new(RefCell::new(Vec::new()));
+    let cache_dir = deps.data_dir.join("cache");
+    let refresh_sizes: Rc<dyn Fn()> = {
+        let size_rows = size_rows.clone();
+        let cache_dir = cache_dir.clone();
+        Rc::new(move || {
+            let size_rows = size_rows.clone();
+            let cache_dir = cache_dir.clone();
+            glib::spawn_future_local(async move {
+                let Ok(sizes) = gio::spawn_blocking(move || cache_sizes(&cache_dir)).await else {
+                    return;
+                };
+                for (kind, row) in size_rows.borrow().iter() {
+                    let bytes = sizes
+                        .iter()
+                        .find(|(k, _)| k == kind)
+                        .map(|(_, b)| *b)
+                        .unwrap_or(0);
+                    row.set_subtitle(&glib::format_size(bytes));
+                }
+            });
+        })
+    };
+
     let make_clear = |title_key: &str, kind: &str| {
         let row = libadwaita::ActionRow::builder()
             .title(i18n::t(title_key))
+            .subtitle("…")
             .build();
         let btn = gtk::Button::builder()
             .label(i18n::t("clear"))
@@ -864,22 +891,34 @@ pub fn open_settings(parent: &impl IsA<gtk::Window>, deps: SettingsDeps) {
             .build();
         let sidecar = deps.sidecar.clone();
         let toast = deps.toast.clone();
-        let kind = kind.to_string();
-        btn.connect_clicked(move |_| match sidecar.clear_cache(&kind) {
-            Ok(_) => toast(&i18n::tf("cleared_cache", &[("kind", &kind)])),
+        let refresh = refresh_sizes.clone();
+        let title = i18n::t(title_key);
+        let kind_owned = kind.to_string();
+        btn.connect_clicked(move |_| match sidecar.clear_cache(&kind_owned) {
+            Ok(_) => {
+                toast(&i18n::tf("cleared_cache", &[("kind", &title)]));
+                // The sidecar deletes asynchronously; measure again shortly.
+                let refresh = refresh.clone();
+                glib::timeout_add_local_once(std::time::Duration::from_millis(800), move || {
+                    refresh()
+                });
+            }
             Err(e) => toast(&i18n::tf("clear_failed", &[("error", &e.to_string())])),
         });
         row.add_suffix(&btn);
         row.set_activatable_widget(Some(&btn));
+        size_rows.borrow_mut().push((kind.to_string(), row.clone()));
         row
     };
 
     cache_grp.add(&make_clear("cache_media", "media"));
     cache_grp.add(&make_clear("cache_stickers", "stickers"));
     cache_grp.add(&make_clear("cache_avatars", "avatars"));
+    cache_grp.add(&make_clear("cache_link_previews", "link_previews"));
     cache_grp.add(&make_clear("cache_messages", "messages"));
     cache_grp.add(&make_clear("cache_chats", "chats"));
     cache_grp.add(&make_clear("cache_all", "all"));
+    refresh_sizes();
     cache_page.add(&cache_grp);
     win.add(&cache_page);
 
@@ -931,7 +970,9 @@ pub fn open_settings(parent: &impl IsA<gtk::Window>, deps: SettingsDeps) {
         version_row.connect_apply(move |row| {
             let value = row.text().trim().to_string();
             let valid = value.is_empty()
-                || value.split('.').all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()));
+                || value
+                    .split('.')
+                    .all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()));
             if !valid {
                 toast(&i18n::t("line_version_invalid"));
                 return;
@@ -1043,4 +1084,44 @@ pub fn open_settings(parent: &impl IsA<gtk::Window>, deps: SettingsDeps) {
     win.add(&account);
 
     win.present();
+}
+
+/// Bytes on disk per cache kind (matching the sidecar's `clear_cache` kinds).
+fn cache_sizes(cache: &std::path::Path) -> Vec<(String, u64)> {
+    fn dir_size(path: &std::path::Path) -> u64 {
+        let Ok(entries) = std::fs::read_dir(path) else {
+            return 0;
+        };
+        entries
+            .flatten()
+            .map(|e| match e.metadata() {
+                Ok(m) if m.is_dir() => dir_size(&e.path()),
+                Ok(m) if m.is_file() => m.len(),
+                _ => 0,
+            })
+            .sum()
+    }
+    let file_size = |name: &str| {
+        std::fs::metadata(cache.join(name))
+            .map(|m| m.len())
+            .unwrap_or(0)
+    };
+    vec![
+        ("media".into(), dir_size(&cache.join("media"))),
+        (
+            "stickers".into(),
+            dir_size(&cache.join("stickers")) + dir_size(&cache.join("sticons")),
+        ),
+        ("avatars".into(), dir_size(&cache.join("avatars"))),
+        (
+            "link_previews".into(),
+            dir_size(&cache.join("link-previews")),
+        ),
+        ("messages".into(), dir_size(&cache.join("messages"))),
+        (
+            "chats".into(),
+            file_size("chats.json") + file_size("contacts.json"),
+        ),
+        ("all".into(), dir_size(cache)),
+    ]
 }

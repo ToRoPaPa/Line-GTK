@@ -2223,7 +2223,13 @@ async function handle(req: Json) {
           } catch { /* ignore */ }
         };
         if (kind === "media" || kind === "all") await wipe(mediaDir);
-        if (kind === "stickers" || kind === "all") await wipe(stickerDir);
+        if (kind === "stickers" || kind === "all") {
+          await wipe(stickerDir);
+          await wipe(join(cacheDir, "sticons"));
+        }
+        if (kind === "link_previews" || kind === "all") {
+          await wipe(join(cacheDir, "link-previews"));
+        }
         if (kind === "avatars" || kind === "all") await wipe(avatarDir);
         if (kind === "messages" || kind === "all") await wipe(msgDiskDir);
         if (kind === "chats" || kind === "all") {

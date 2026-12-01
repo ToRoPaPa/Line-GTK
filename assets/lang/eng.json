@@ -82,6 +82,7 @@
   "cache_stickers": "Stickers",
   "cache_avatars": "Avatars",
   "cache_messages": "Messages",
+  "cache_link_previews": "Link previews",
   "cache_chats": "Contacts / chats list",
   "cache_all": "Everything",
   "cleared_cache": "Cleared {kind} cache",

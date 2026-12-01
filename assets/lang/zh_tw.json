@@ -82,6 +82,7 @@
   "cache_stickers": "貼圖",
   "cache_avatars": "大頭貼",
   "cache_messages": "訊息",
+  "cache_link_previews": "網址預覽",
   "cache_chats": "聯絡人 / 聊天列表",
   "cache_all": "全部",
   "cleared_cache": "已清除{kind}快取",

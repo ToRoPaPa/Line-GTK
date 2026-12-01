@@ -82,6 +82,7 @@
   "cache_stickers": "สติกเกอร์",
   "cache_avatars": "รูปโปรไฟล์",
   "cache_messages": "ข้อความ",
+  "cache_link_previews": "ตัวอย่างลิงก์",
   "cache_chats": "รายชื่อ / รายการแชท",
   "cache_all": "ทั้งหมด",
   "cleared_cache": "ล้างแคช {kind} แล้ว",
