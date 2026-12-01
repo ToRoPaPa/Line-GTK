@@ -610,6 +610,12 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
                             .unwrap_or(&crate::i18n::t("friends_load_failed")),
                     );
                 }
+                if matches!(pending, Some(Pending::FetchOlder { .. })) {
+                    // Quietly allow another try on the next scroll.
+                    *state.older_loading.borrow_mut() = false;
+                    tracing::warn!("older history failed: {}", error.as_deref().unwrap_or(""));
+                    return;
+                }
                 if matches!(pending, Some(Pending::Unsend)) {
                     let err = error.as_deref().unwrap_or("request failed");
                     toast(state, &crate::i18n::tf("unsend_failed", &[("error", err)]));
@@ -688,6 +694,17 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
                 }
                 // The sidecar follows up with a message_unsent event.
                 Some(Pending::Unsend) => {}
+                Some(Pending::FetchOlder { chat_mid }) => {
+                    if state.current_chat.borrow().as_deref() != Some(chat_mid.as_str()) {
+                        return;
+                    }
+                    let messages: Vec<MessageInfo> = result
+                        .get("messages")
+                        .cloned()
+                        .and_then(|v| serde_json::from_value(v).ok())
+                        .unwrap_or_default();
+                    messages::prepend_older_messages(state, messages);
+                }
                 Some(Pending::DownloadMedia {
                     action,
                     content_type,

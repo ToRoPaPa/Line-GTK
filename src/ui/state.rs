@@ -95,6 +95,13 @@ pub(super) struct AppState {
     /// Message id -> "已收回訊息" notice, for messages unsent this session, so
     /// a cached copy that still has the message shows the notice instead.
     pub unsent_notes: Rc<RefCell<HashMap<String, String>>>,
+    /// Oldest message shown in the open thread (id, created time): the
+    /// anchor for loading older history.
+    pub oldest_loaded: Rc<RefCell<Option<(String, i64)>>>,
+    /// An older-history page is on its way.
+    pub older_loading: Rc<RefCell<bool>>,
+    /// The server has no history older than `oldest_loaded`.
+    pub older_exhausted: Rc<RefCell<bool>>,
     pub restarting: Rc<RefCell<bool>>,
     pub recovery_attempts: Rc<RefCell<u8>>,
     pub repo_root: PathBuf,
@@ -176,6 +183,9 @@ pub(super) enum Pending {
     },
     ListStickers,
     Unsend,
+    FetchOlder {
+        chat_mid: String,
+    },
     DownloadMedia {
         message_id: String,
         action: String,

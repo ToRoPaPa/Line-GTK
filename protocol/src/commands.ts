@@ -8,6 +8,7 @@ import { openProtocolStorage } from "./protocol_storage.ts";
 import { persistRefreshedTokens } from "./session.ts";
 import { join } from "@std/path";
 import { atomicWriteJson } from "./storage.ts";
+import { coerceI64 } from "./messages.ts";
 import type { CachePolicy } from "./cache_policy.ts";
 import type { MessageCache } from "./message_cache.ts";
 import { friendName, picturePathOf } from "./contacts.ts";
@@ -75,7 +76,11 @@ export type CommandRuntime = {
   loadDiskMessages: (chatMid: string) => Promise<Json[] | null>;
   saveDiskMessages: (chatMid: string, messages: Json[]) => Promise<void>;
   forUiMessages: (messages: Json[]) => Promise<Json[]>;
-  hydrateMedia: (messages: Json[], chatMid: string) => Promise<void>;
+  hydrateMedia: (
+    messages: Json[],
+    chatMid: string,
+    opts?: { isolated?: boolean },
+  ) => Promise<void>;
   summarizeTalkMessage: (
     message: TalkMessage,
     opts?: { withMedia?: boolean },
@@ -676,6 +681,69 @@ export function createCommandService(runtime: CommandRuntime) {
     });
   }
 
+  /**
+   * One page of history older than a message, straight from the server
+   * (getPreviousMessagesV2 anchored on that message). Only runs when the user
+   * scrolls to the top, so it adds no background traffic. Based on
+   * WindyWin/Line-GTK@a84947a, without its disk-merged history store.
+   */
+  async function doFetchOlder(
+    id: number | string | null,
+    chatMid: string,
+    beforeId: string,
+    beforeTime: number,
+    rawLimit: unknown,
+  ) {
+    const client = runtime.getClient();
+    if (!client) {
+      fail(id, "not_logged_in");
+      return;
+    }
+    if (!chatMid || !/^\d+$/.test(beforeId) || !(beforeTime > 0)) {
+      fail(id, "missing_anchor");
+      return;
+    }
+    const limit = Math.min(Math.max(Number(rawLimit) || 40, 10), 100);
+    await dedupe(`older:${chatMid}:${beforeId}`, async () => {
+      try {
+        const raw = await client.base.talk.getPreviousMessagesV2WithRequest({
+          request: {
+            messageBoxId: chatMid,
+            endMessageId: {
+              messageId: coerceI64(beforeId),
+              deliveredTime: coerceI64(beforeTime),
+            },
+            messagesCount: limit,
+          },
+        });
+        const out: Json[] = [];
+        for (const item of raw) {
+          try {
+            const summary = await summarizeRawMessage(item, {
+              withMedia: false,
+            });
+            const t = Number(summary.createdTime);
+            // The anchor itself (and anything newer) is already on screen.
+            if (String(summary.id) !== beforeId && t <= beforeTime) {
+              out.push(summary);
+            }
+          } catch (e) {
+            console.error("[fetch older skip]", e);
+          }
+        }
+        out.sort((a, b) => Number(a.createdTime) - Number(b.createdTime));
+        ok(id, {
+          chatMid,
+          messages: await forUiMessages(out),
+          hasMore: out.length > 0,
+        });
+        hydrateMedia(out, chatMid, { isolated: true });
+      } catch (e) {
+        fail(id, e instanceof Error ? e.message : String(e));
+      }
+    });
+  }
+
   async function doSend(
     id: number | string | null,
     chatMid: string,
@@ -780,6 +848,7 @@ export function createCommandService(runtime: CommandRuntime) {
     loginToken: doLoginToken,
     listChats: doListChats,
     fetchMessages: doFetchMessages,
+    fetchOlder: doFetchOlder,
     sendMessage: doSend,
   };
 }

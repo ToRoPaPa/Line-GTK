@@ -107,6 +107,67 @@ fn keep_live_messages(state: &AppState, messages: &mut Vec<MessageInfo>) {
     messages.extend(live.iter().cloned());
 }
 
+/// Ask for the page of history before the oldest message shown. One request
+/// at a time; stops once the server has nothing older.
+pub(super) fn request_older_messages(state: &AppState) {
+    if *state.older_loading.borrow() || *state.older_exhausted.borrow() {
+        return;
+    }
+    let Some(chat_mid) = state.current_chat.borrow().clone() else {
+        return;
+    };
+    let Some((before_id, before_time)) = state.oldest_loaded.borrow().clone() else {
+        return;
+    };
+    if let Ok(id) = state
+        .sidecar
+        .fetch_older_messages(&chat_mid, &before_id, before_time, 40)
+    {
+        *state.older_loading.borrow_mut() = true;
+        state
+            .pending
+            .borrow_mut()
+            .insert(id, Pending::FetchOlder { chat_mid });
+    }
+}
+
+/// Put a page of older history above the thread. Rows are built with the
+/// normal append path (day separators, sender grouping), then moved to the
+/// top; the list view keeps the visible rows in place.
+pub(super) fn prepend_older_messages(state: &AppState, mut messages: Vec<MessageInfo>) {
+    *state.older_loading.borrow_mut() = false;
+    messages.retain(|m| !state.seen_msg_ids.borrow().contains(&m.id));
+    if messages.is_empty() {
+        *state.older_exhausted.borrow_mut() = true;
+        return;
+    }
+    messages.sort_by_key(|m| m.created_time);
+    let first_shown_day = state
+        .oldest_loaded
+        .borrow()
+        .as_ref()
+        .map(|(_, t)| day_key(*t));
+    let saved_day = state.last_msg_day.borrow_mut().take();
+    let saved_sender = state.last_sender.borrow_mut().take();
+    let before = state.message_list.n_items();
+    for msg in &messages {
+        append_message(state, msg, false);
+    }
+    let added = state.message_list.n_items() - before;
+    let last_new_day = state.last_msg_day.borrow().clone();
+    *state.last_msg_day.borrow_mut() = saved_day;
+    *state.last_sender.borrow_mut() = saved_sender;
+    state.message_list.move_last_to_front(added);
+    // The page ends on the day the thread started with: drop the thread's
+    // own separator for that day, now right below the new rows.
+    if last_new_day.is_some()
+        && last_new_day == first_shown_day
+        && let Some(sep) = state.message_list.row_with_class(added, "line-day-sep-row")
+    {
+        state.message_list.remove(&sep);
+    }
+}
+
 /// LINE only lets a sender unsend within 24 hours.
 const UNSEND_WINDOW_MS: i64 = 24 * 60 * 60 * 1000;
 
@@ -290,6 +351,12 @@ pub(super) fn append_message(state: &AppState, msg: &MessageInfo, live: bool) {
     }
     if live && !msg.id.is_empty() {
         state.live_msgs.borrow_mut().push(msg.clone());
+    }
+    if msg.created_time > 0 && msg.id.chars().all(|c| c.is_ascii_digit()) && !msg.id.is_empty() {
+        let mut oldest = state.oldest_loaded.borrow_mut();
+        if oldest.as_ref().is_none_or(|(_, t)| msg.created_time < *t) {
+            *oldest = Some((msg.id.clone(), msg.created_time));
+        }
     }
     let note = if msg.unsent {
         (!msg.silently_unsent).then(|| unsent_note(msg.mine, unsent_name(state, msg).as_deref()))
@@ -1737,6 +1804,9 @@ pub(super) fn clear_messages(state: &AppState) {
     state.msg_created.borrow_mut().clear();
     state.pending_rows.borrow_mut().clear();
     state.msg_rows.borrow_mut().clear();
+    *state.oldest_loaded.borrow_mut() = None;
+    *state.older_loading.borrow_mut() = false;
+    *state.older_exhausted.borrow_mut() = false;
     *state.last_msg_day.borrow_mut() = None;
     *state.last_sender.borrow_mut() = None;
     state.seen_msg_ids.borrow_mut().clear();

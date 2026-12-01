@@ -75,6 +75,30 @@ impl VirtualMessageList {
         self.store.remove_all();
     }
 
+    pub fn n_items(&self) -> u32 {
+        self.store.n_items()
+    }
+
+    /// Move the last `count` rows to the top, keeping their order: rows for
+    /// older history are built with the normal append path, then moved.
+    pub fn move_last_to_front(&self, count: u32) {
+        let n = self.store.n_items();
+        let count = count.min(n);
+        if count == 0 || count == n {
+            return;
+        }
+        let moved: Vec<gtk::glib::Object> =
+            (n - count..n).filter_map(|i| self.store.item(i)).collect();
+        self.store
+            .splice(n - count, count, &[] as &[gtk::glib::Object]);
+        self.store.splice(0, 0, &moved);
+    }
+
+    /// The row at `index`, if it has the given CSS class.
+    pub fn row_with_class(&self, index: u32, class: &str) -> Option<gtk::Widget> {
+        self.item_at(index).filter(|w| w.has_css_class(class))
+    }
+
     pub fn first_child(&self) -> Option<gtk::Widget> {
         self.item_at(0)
     }

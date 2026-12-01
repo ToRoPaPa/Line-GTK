@@ -2100,6 +2100,15 @@ async function handle(req: Json) {
       case "list_chats":
         await commands.listChats(id, !!params.force);
         break;
+      case "fetch_older_messages":
+        await commands.fetchOlder(
+          id,
+          String(params.chatMid ?? ""),
+          String(params.beforeId ?? ""),
+          Number(params.beforeTime ?? 0),
+          params.limit,
+        );
+        break;
       case "fetch_messages":
         await commands.fetchMessages(
           id,

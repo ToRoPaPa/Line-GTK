@@ -355,6 +355,24 @@ impl Sidecar {
         )
     }
 
+    pub fn fetch_older_messages(
+        &self,
+        chat_mid: &str,
+        before_id: &str,
+        before_time: i64,
+        limit: u32,
+    ) -> Result<u64> {
+        self.request(
+            "fetch_older_messages",
+            Some(json!({
+                "chatMid": chat_mid,
+                "beforeId": before_id,
+                "beforeTime": before_time,
+                "limit": limit,
+            })),
+        )
+    }
+
     pub fn unsend_message(&self, chat_mid: &str, message_id: &str) -> Result<u64> {
         self.request(
             "unsend_message",

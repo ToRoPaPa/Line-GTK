@@ -185,6 +185,9 @@ fn build_ui(app: &Application, repo_root: PathBuf, data_dir: PathBuf) -> Result<
         live_msgs: Rc::new(RefCell::new(Vec::new())),
         msg_rows: Rc::new(RefCell::new(HashMap::new())),
         unsent_notes: Rc::new(RefCell::new(HashMap::new())),
+        oldest_loaded: Rc::new(RefCell::new(None)),
+        older_loading: Rc::new(RefCell::new(false)),
+        older_exhausted: Rc::new(RefCell::new(false)),
         restarting: Rc::new(RefCell::new(false)),
         recovery_attempts: Rc::new(RefCell::new(0)),
         repo_root,
@@ -1032,6 +1035,11 @@ fn wire_scroll_pin(state: &AppState) {
             return;
         }
         let target = (adj.upper() - adj.page_size()).max(0.0);
+        // Near the top of a scrollable thread the user scrolled up in (not
+        // while a chat is still laying out): fetch the page before it.
+        if adj.value() < 400.0 && target > 1.0 && !*s.stick_bottom.borrow() {
+            messages::request_older_messages(&s);
+        }
         let near_bottom = adj.value() + 120.0 >= target;
         if near_bottom {
             if !*s.stick_bottom.borrow() {
