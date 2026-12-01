@@ -386,5 +386,7 @@
   "menu_show_in_folder": "在資料夾中顯示",
   "menu_copy_image": "複製圖片",
   "location": "位置資訊",
-  "location_open_map": "在 Google 地圖開啟"
+  "location_open_map": "在 Google 地圖開啟",
+  "notif_reply": "回覆",
+  "reply_failed": "無法傳送：{error}"
 }

@@ -13,6 +13,7 @@ mod media;
 mod mentions;
 mod message_search;
 mod messages;
+mod notification_reply;
 mod notifications;
 mod settings;
 mod shell;
@@ -200,6 +201,7 @@ fn build_ui(app: &Application, repo_root: PathBuf, data_dir: PathBuf) -> Result<
         reaction_slots: Rc::new(RefCell::new(HashMap::new())),
         drafts: Rc::new(RefCell::new(HashMap::new())),
         msg_search,
+        reply_windows: Rc::new(RefCell::new(HashMap::new())),
         jump_banner_btn: shell.jump_banner_btn,
         jump_banner_label: shell.jump_banner_label,
         pending: Rc::new(RefCell::new(HashMap::new())),
@@ -650,6 +652,9 @@ fn pump_tray_actions(state: AppState, rx: async_channel::Receiver<crate::tray::T
                 }
                 crate::tray::TrayAction::OpenChat { mid } => {
                     present_and_open_chat(&state, &mid);
+                }
+                crate::tray::TrayAction::ReplyChat { mid, title, body } => {
+                    notification_reply::open(&state, &mid, &title, &body);
                 }
                 crate::tray::TrayAction::MuteFor { secs } => {
                     set_global_notif_mute(&state, secs);

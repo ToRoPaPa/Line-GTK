@@ -15,6 +15,12 @@ pub enum TrayAction {
     OpenChat {
         mid: String,
     },
+    /// "Reply" on a notification: open the quick reply window.
+    ReplyChat {
+        mid: String,
+        title: String,
+        body: String,
+    },
     /// `secs == 0` clears the timed mute. Otherwise mute notifications for that many seconds.
     MuteFor {
         secs: u64,

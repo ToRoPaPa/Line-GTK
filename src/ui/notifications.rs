@@ -50,6 +50,7 @@ pub(super) fn notify_incoming(state: &AppState, msg: &MessageInfo, peer_mid: &st
         );
     }
 
+    let reply_label = crate::i18n::t("notif_reply");
     send_desktop_notification(
         state,
         ChatNotification {
@@ -60,6 +61,7 @@ pub(super) fn notify_incoming(state: &AppState, msg: &MessageInfo, peer_mid: &st
             chat_mid: peer_mid,
             message_id: &msg.id,
             suppress_sound: false,
+            reply_label: Some(&reply_label),
         },
     );
 
@@ -91,6 +93,7 @@ pub(super) fn refresh_notification_media(state: &AppState, message_id: &str, ima
         return;
     }
 
+    let reply_label = crate::i18n::t("notif_reply");
     send_desktop_notification(
         state,
         ChatNotification {
@@ -101,6 +104,7 @@ pub(super) fn refresh_notification_media(state: &AppState, message_id: &str, ima
             chat_mid: &meta.chat_mid,
             message_id,
             suppress_sound: true,
+            reply_label: Some(&reply_label),
         },
     );
 }

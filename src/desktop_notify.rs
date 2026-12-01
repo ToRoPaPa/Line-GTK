@@ -25,6 +25,8 @@ pub struct ChatNotification<'a> {
     pub chat_mid: &'a str,
     pub message_id: &'a str,
     pub suppress_sound: bool,
+    /// Label of a "Reply" button that opens a quick reply window.
+    pub reply_label: Option<&'a str>,
 }
 
 pub fn show_chat_notification(
@@ -52,6 +54,9 @@ pub fn show_chat_notification(
     if request.suppress_sound {
         n.hint(Hint::SuppressSound(true));
     }
+    if let Some(label) = request.reply_label {
+        n.action("reply", label);
+    }
 
     if let Some(path) = avatar {
         n.icon(path);
@@ -65,13 +70,18 @@ pub fn show_chat_notification(
 
     let handle = n.show().map_err(|e| e.to_string())?;
     let mid = request.chat_mid.to_string();
+    let (title, body) = (request.title.to_string(), request.body.to_string());
     std::thread::Builder::new()
         .name("line-gtk-notify-action".into())
         .spawn(move || {
-            handle.wait_for_action(|action| {
-                if action == "default" {
+            handle.wait_for_action(|action| match action {
+                "default" => {
                     let _ = tx.send_blocking(TrayAction::OpenChat { mid });
                 }
+                "reply" => {
+                    let _ = tx.send_blocking(TrayAction::ReplyChat { mid, title, body });
+                }
+                _ => {}
             });
         })
         .map_err(|e| e.to_string())?;

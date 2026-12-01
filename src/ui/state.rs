@@ -95,6 +95,8 @@ pub(super) struct AppState {
     /// Unsent composer text per chat, kept while switching chats.
     pub drafts: Rc<RefCell<HashMap<String, String>>>,
     pub msg_search: Rc<super::message_search::SearchUi>,
+    /// Open quick reply windows by chat mid.
+    pub reply_windows: Rc<RefCell<HashMap<String, Rc<super::notification_reply::ReplyWindow>>>>,
     pub jump_banner_btn: gtk::Button,
     pub jump_banner_label: gtk::Label,
     pub pending: Rc<RefCell<HashMap<u64, Pending>>>,
@@ -196,6 +198,9 @@ pub(super) enum Pending {
     },
     ListStickers,
     Unsend,
+    NotificationReply {
+        chat_mid: String,
+    },
     React,
     MentionMembers {
         chat_mid: String,

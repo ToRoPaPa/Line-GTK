@@ -386,5 +386,7 @@
   "menu_show_in_folder": "แสดงในโฟลเดอร์",
   "menu_copy_image": "คัดลอกรูปภาพ",
   "location": "ตำแหน่ง",
-  "location_open_map": "เปิดใน Google Maps"
+  "location_open_map": "เปิดใน Google Maps",
+  "notif_reply": "ตอบกลับ",
+  "reply_failed": "ส่งไม่สำเร็จ: {error}"
 }

@@ -629,6 +629,11 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
                     mentions::forget_request(state, chat_mid);
                     return;
                 }
+                if let Some(Pending::NotificationReply { chat_mid }) = pending.as_ref() {
+                    let err = error.as_deref().unwrap_or("request failed");
+                    notification_reply::show_error(state, chat_mid, err);
+                    return;
+                }
                 if matches!(pending, Some(Pending::React)) {
                     let err = error.as_deref().unwrap_or("request failed");
                     toast(
@@ -717,6 +722,9 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
                 Some(Pending::Unsend) => {}
                 // The sidecar follows up with a reaction event.
                 Some(Pending::React) => {}
+                Some(Pending::NotificationReply { chat_mid }) => {
+                    notification_reply::sent(state, &chat_mid);
+                }
                 Some(Pending::MentionMembers { chat_mid }) => {
                     mentions::apply_members(state, &chat_mid, &result);
                 }
