@@ -1136,6 +1136,8 @@ pub(super) fn send_local_image_file(state: &AppState, path: &std::path::Path) ->
                     sender_name: None,
                     sender_avatar_path: None,
                     undecryptable: false,
+                    unsent: false,
+                    silently_unsent: false,
                 },
             );
             show_upload_progress(state, 0.02, &crate::i18n::t("media_uploading"));

@@ -1189,6 +1189,12 @@ async function summarizeTalkMessage(
 
   const flex = contentType === "FLEX" ? extractFlex(meta) : null;
 
+  // Unsent messages stay in history with UNSENT=true and no content.
+  // SILENTLY_UNSENT means "unsend without a notice": the apps hide it.
+  const unsent = meta.UNSENT === "true";
+  const silentlyUnsent = unsent && meta.SILENTLY_UNSENT === "true";
+  if (unsent) text = "";
+
   return {
     id,
     text,
@@ -1205,9 +1211,11 @@ async function summarizeTalkMessage(
     stickerId: stkId || null,
     stickerPackageId: stkPkg || null,
     flex,
-    segments,
+    segments: unsent ? null : segments,
+    unsent,
+    silentlyUnsent,
     // Still sealed: Letter Sealing chunks present but no text came out.
-    undecryptable: contentType === "NONE" && !text &&
+    undecryptable: !unsent && contentType === "NONE" && !text &&
       ((tm.raw as { chunks?: unknown[] }).chunks?.length ?? 0) > 0,
     durationMs: meta.DURATION ? Number(meta.DURATION) : null,
     needsMedia: (contentType === "IMAGE" || contentType === "VIDEO" ||
@@ -1827,7 +1835,9 @@ const MID_RE = /^[ucr][0-9a-f]{32}$/;
  * so pick them by shape and fall back to the message caches for the chat.
  * Drops the message from the caches and tells the UI.
  */
-async function messageDestroyed(op: { type: string; params: string[] }) {
+async function messageDestroyed(
+  op: { type: string; params: string[]; silent?: boolean },
+) {
   const me = myMid();
   const messageId = op.params.find((p) => /^\d{10,}$/.test(p)) ?? "";
   if (!messageId) {
@@ -1852,9 +1862,20 @@ async function messageDestroyed(op: { type: string; params: string[] }) {
     const hit = holds(disk);
     if (hit) {
       from ||= String(hit.from ?? "");
+      // Keep it as unsent, the way the server's history now returns it.
       await saveDiskMessages(
         chatMid,
-        disk!.filter((m) => String(m.id) !== messageId),
+        disk!.map((m) =>
+          String(m.id) === messageId
+            ? {
+              ...m,
+              text: "",
+              segments: null,
+              unsent: true,
+              silentlyUnsent: op.silent === true,
+            }
+            : m
+        ),
       );
     }
     // Also bumps the generation, so a history fetch already in flight
@@ -1871,7 +1892,14 @@ async function messageDestroyed(op: { type: string; params: string[] }) {
     mine ? "mine" : "theirs",
     wasLast ? "last" : "",
   );
-  emitEvent("message_unsent", { chatMid, messageId, mine, from, wasLast });
+  emitEvent("message_unsent", {
+    chatMid,
+    messageId,
+    mine,
+    from,
+    wasLast,
+    silent: op.silent === true,
+  });
 }
 
 /**

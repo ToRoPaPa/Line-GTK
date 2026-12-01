@@ -13,6 +13,7 @@ LINE 官方 Chrome 擴充功能將於 2027-01-26 停止服務，Linux 上就沒�
   - 登入前的加密訊息無法解密時，會顯示說明，不再顯示 `(none)`。
 - **聊天清單**：仿官方 App 的版面，顯示最後一則訊息、時間、未讀數、群組名稱與發言者。
 - **訊息**：已讀狀態、LINE 表情貼（sticon）、網址預覽，送出速度也更快。
+- **收回訊息**：右鍵選單可收回自己 24 小時內的訊息，或複製文字；別人收回的訊息會顯示「XXX已收回訊息」，與官方 App 相同。
 - **連線**：睡眠喚醒或斷線恢復後自動重新同步，剛送出的訊息不會被蓋掉。
 - **桌面整合**：工作列未讀數字、只允許開一個視窗。
 - **輸入框**：預設一行，按 Shift+Enter 才往下擴展；打開聊天室會自動 focus 到輸入框。
@@ -30,6 +31,7 @@ The official LINE Chrome extension shuts down on 2027-01-26, leaving Linux witho
   - Messages sealed before this login show an explanation instead of `(none)`.
 - **Chat list** in the style of the official app: last message, time, unread count, group names and senders.
 - **Messages**: read receipts, LINE emoji (sticons), link previews, and faster sending.
+- **Unsend**: right-click to unsend your own messages (within 24 hours) or copy text; messages unsent by others show "… unsent a message", as in the LINE apps.
 - **Connection**: re-syncs after suspend or a network drop, and just-sent messages are no longer lost from the open thread.
 - **Desktop**: unread badge on the taskbar, single instance.
 - **Composer** starts at one line and grows on Shift+Enter; opening a chat focuses it.

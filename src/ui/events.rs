@@ -260,6 +260,7 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
             mine,
             from,
             was_last,
+            silent,
         } => {
             // Our own unsend reports twice (command reply, then push echo).
             if state.unsent_notes.borrow().contains_key(&message_id) {
@@ -281,7 +282,7 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
                 (n != chat_mid).then_some(n)
             };
             let note = messages::unsent_note(mine, name.as_deref());
-            messages::mark_message_unsent(state, &message_id, &note);
+            messages::mark_message_unsent(state, &message_id, if silent { "" } else { &note });
             if was_last && !chat_mid.is_empty() {
                 if let Some(label) = state.chat_previews.borrow().get(&chat_mid) {
                     label.set_text(&note);
@@ -294,6 +295,16 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
                 {
                     chat.preview = note;
                 }
+            }
+        }
+        ProtocolEvent::MessageEdited { chat_mid } => {
+            if state.current_chat.borrow().as_deref() == Some(chat_mid.as_str())
+                && let Ok(id) = state.sidecar.fetch_messages_force(&chat_mid, 40)
+            {
+                state
+                    .pending
+                    .borrow_mut()
+                    .insert(id, Pending::FetchMessages { chat_mid });
             }
         }
         ProtocolEvent::ReadState { chat_mid, readers } => {

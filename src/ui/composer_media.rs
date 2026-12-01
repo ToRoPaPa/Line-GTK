@@ -325,6 +325,8 @@ pub(super) fn send_sticker_now(
                     sender_name: None,
                     sender_avatar_path: None,
                     undecryptable: false,
+                    unsent: false,
+                    silently_unsent: false,
                 },
             );
             dismiss_new_marker(state);
@@ -671,6 +673,8 @@ pub(super) fn send_local_media_path(state: &AppState, path: PathBuf) {
                     sender_name: None,
                     sender_avatar_path: None,
                     undecryptable: false,
+                    unsent: false,
+                    silently_unsent: false,
                 },
             );
             show_upload_progress(state, 0.02, &crate::i18n::t("media_uploading"));
@@ -889,6 +893,8 @@ pub(super) fn finish_voice_record(state: &AppState, send: bool) {
                     sender_name: None,
                     sender_avatar_path: None,
                     undecryptable: false,
+                    unsent: false,
+                    silently_unsent: false,
                 },
             );
             show_upload_progress(state, 0.02, &crate::i18n::t("media_uploading"));

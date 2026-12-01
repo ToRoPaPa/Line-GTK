@@ -27,6 +27,7 @@ export type ListenerRuntime = {
   onMessageDestroyed: (op: {
     type: string;
     params: string[];
+    silent?: boolean;
   }) => Promise<void>;
   /** Called after the push loop is re-opened (not on the first start). */
   onReconnected: () => void;
@@ -64,15 +65,51 @@ export function createListener(runtime: ListenerRuntime) {
     if (wired.has(client)) return;
     wired.add(client);
 
+    // Group/room messages belong to the group (`to`), not the sender.
+    const peerOf = (message: Json) => {
+      const to = String(message.to ?? "");
+      return to.startsWith("c") || to.startsWith("r") || message.mine
+        ? to
+        : String(message.from);
+    };
+    // LINE unsends by rewriting the message (UNSENT=true, no content), which
+    // reaches us as an edit, or as a message when we were offline.
+    const reportUnsent = (message: Json) =>
+      onMessageDestroyed({
+        type: message.mine ? "DESTROY_MESSAGE" : "NOTIFIED_DESTROY_MESSAGE",
+        params: [peerOf(message), String(message.id ?? ""), ""],
+        silent: message.silentlyUnsent === true,
+      });
+
+    client.on("message:edit", async (msg) => {
+      try {
+        const message = await summarizeTalkMessage(msg as TalkMessage, {
+          withMedia: false,
+        });
+        if (message.unsent) {
+          await reportUnsent(message);
+          return;
+        }
+        const peer = peerOf(message);
+        runtime.invalidateMessages(peer);
+        emitEvent("message_edited", {
+          chatMid: peer,
+          messageId: String(message.id ?? ""),
+        });
+      } catch (e) {
+        console.error("[listen edit]", e);
+      }
+    });
+
     client.on("message", async (msg) => {
       try {
         const tm = msg as TalkMessage;
         const message = await summarizeTalkMessage(tm, { withMedia: false });
-        // Group/room messages belong to the group (`to`), not the sender.
-        const to = String(message.to ?? "");
-        const peer = to.startsWith("c") || to.startsWith("r") || message.mine
-          ? to
-          : String(message.from);
+        if (message.unsent) {
+          await reportUnsent(message);
+          return;
+        }
+        const peer = peerOf(message);
         runtime.invalidateMessages(peer);
         // Advance box cursor so later refetch can see this message.
         storeBoxCursor(peer, {

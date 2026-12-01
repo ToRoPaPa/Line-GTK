@@ -145,6 +145,12 @@ pub struct MessageInfo {
     /// Letter Sealing message this device could not decrypt.
     #[serde(default)]
     pub undecryptable: bool,
+    /// Unsent by its sender; the server keeps it without content.
+    #[serde(default)]
+    pub unsent: bool,
+    /// Unsent without a notice: hidden entirely, like the LINE apps do.
+    #[serde(rename = "silentlyUnsent", default)]
+    pub silently_unsent: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -240,6 +246,12 @@ pub enum ProtocolEvent {
         from: String,
         /// It was the newest message of the chat (update the list preview).
         was_last: bool,
+        /// Unsent without a notice: drop the row instead.
+        silent: bool,
+    },
+    /// A message was edited; reload the thread if it is open.
+    MessageEdited {
+        chat_mid: String,
     },
     /// Last read message id per member (excluding us) for one chat.
     ReadState {

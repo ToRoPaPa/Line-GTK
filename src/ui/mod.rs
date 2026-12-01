@@ -1079,6 +1079,8 @@ fn send_current(state: &AppState) {
                     sender_name: None,
                     sender_avatar_path: None,
                     undecryptable: false,
+                    unsent: false,
+                    silently_unsent: false,
                 },
             );
             state.composer.set_text("");

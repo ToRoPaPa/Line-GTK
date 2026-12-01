@@ -55,6 +55,8 @@ export function createMessageView(runtime: MessageViewRuntime) {
         message: "訊息",
         tap: "點一下開啟",
         empty: "沒有可顯示的訊息",
+        unsentYou: "你已收回訊息",
+        unsentBy: (name: string) => `${name}已收回訊息`,
       };
     }
     const th = code === "th" || code === "thai";
@@ -71,6 +73,8 @@ export function createMessageView(runtime: MessageViewRuntime) {
         message: "ข้อความ",
         tap: "แตะเพื่อเปิด",
         empty: "ไม่มีข้อความที่แสดงได้",
+        unsentYou: "คุณยกเลิกข้อความแล้ว",
+        unsentBy: (name: string) => `${name} ยกเลิกข้อความแล้ว`,
       }
       : {
         you: "You",
@@ -84,12 +88,20 @@ export function createMessageView(runtime: MessageViewRuntime) {
         message: "Message",
         tap: "Tap to open",
         empty: "No messages to show",
+        unsentYou: "You unsent a message",
+        unsentBy: (name: string) => `${name} unsent a message`,
       };
   }
 
   function previewLine(msg: Json): string {
     const L = previewLang();
     const who = msg.mine ? L.you : L.they;
+    // Same wording as the LINE apps; no "You: " prefix to strip.
+    if (msg.unsent) {
+      return msg.mine
+        ? L.unsentYou
+        : L.unsentBy(String(msg.senderName ?? "") || L.they);
+    }
     return `${who}: ${previewBody(msg)}`;
   }
 

@@ -1,8 +1,18 @@
 use super::*;
 
 pub(super) fn message_list_fingerprint(messages: &[MessageInfo]) -> (usize, String, String) {
+    use std::hash::{Hash, Hasher};
     let first = messages.first().map(|m| m.id.clone()).unwrap_or_default();
-    let last = messages.last().map(|m| m.id.clone()).unwrap_or_default();
+    // Content too, not just ids: an unsent or edited message keeps its id.
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    for m in messages {
+        (&m.id, &m.text, m.unsent, m.undecryptable).hash(&mut hasher);
+    }
+    let last = format!(
+        "{}#{:x}",
+        messages.last().map(|m| m.id.as_str()).unwrap_or_default(),
+        hasher.finish()
+    );
     (messages.len(), first, last)
 }
 
@@ -118,6 +128,19 @@ fn unsent_row(note: &str) -> gtk::ListBoxRow {
     row
 }
 
+/// Who to name in the notice for someone else's unsent message.
+fn unsent_name(state: &AppState, msg: &MessageInfo) -> Option<String> {
+    if msg.mine {
+        return None;
+    }
+    let chat = state.current_chat.borrow().clone().unwrap_or_default();
+    if is_group_mid(&chat) {
+        return msg.sender_name.clone().filter(|n| !n.is_empty());
+    }
+    let name = peer_display_name(state, &chat);
+    (name != chat).then_some(name)
+}
+
 /// "你已收回訊息" / "{name}已收回訊息", like the LINE apps.
 pub(super) fn unsent_note(mine: bool, name: Option<&str>) -> String {
     match (mine, name) {
@@ -127,8 +150,9 @@ pub(super) fn unsent_note(mine: bool, name: Option<&str>) -> String {
     }
 }
 
-/// Replace a message in the open thread with the unsent notice, and keep it
-/// that way if a stale list shows the message again this session.
+/// Replace a message in the open thread with the unsent notice (an empty
+/// note removes the row: unsent silently), and keep it that way if a stale
+/// list shows the message again this session.
 pub(super) fn mark_message_unsent(state: &AppState, message_id: &str, note: &str) {
     state
         .unsent_notes
@@ -138,7 +162,12 @@ pub(super) fn mark_message_unsent(state: &AppState, message_id: &str, note: &str
     state.receipt_slots.borrow_mut().remove(message_id);
     state.media_slots.borrow_mut().remove(message_id);
     state.media_msgs.borrow_mut().remove(message_id);
-    if let Some((row, _)) = state.msg_rows.borrow_mut().remove(message_id) {
+    let row = state.msg_rows.borrow_mut().remove(message_id);
+    if let Some((row, _)) = row {
+        if note.is_empty() {
+            state.message_list.remove(&row);
+            return;
+        }
         row.set_css_classes(&["line-day-sep-row"]);
         row.set_selectable(false);
         row.set_activatable(false);
@@ -262,9 +291,16 @@ pub(super) fn append_message(state: &AppState, msg: &MessageInfo, live: bool) {
     if live && !msg.id.is_empty() {
         state.live_msgs.borrow_mut().push(msg.clone());
     }
-    let unsent = state.unsent_notes.borrow().get(&msg.id).cloned();
-    if let Some(note) = unsent {
-        state.message_list.append(&unsent_row(&note));
+    let note = if msg.unsent {
+        (!msg.silently_unsent).then(|| unsent_note(msg.mine, unsent_name(state, msg).as_deref()))
+    } else {
+        state.unsent_notes.borrow().get(&msg.id).cloned()
+    };
+    if msg.unsent || note.is_some() {
+        // An empty note means it was unsent silently: show nothing.
+        if let Some(note) = note.filter(|n| !n.is_empty()) {
+            state.message_list.append(&unsent_row(&note));
+        }
         *state.last_sender.borrow_mut() = None;
         return;
     }
@@ -1234,6 +1270,8 @@ pub(super) fn attach_audio_to_slot(state: &AppState, message_id: &str, path: &st
         sender_name: None,
         sender_avatar_path: None,
         undecryptable: false,
+        unsent: false,
+        silently_unsent: false,
     };
     append_voice_card(state, &bubble, &msg, true);
 }

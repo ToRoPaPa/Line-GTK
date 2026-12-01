@@ -691,8 +691,17 @@ fn read_loop<R: std::io::Read>(
                                 mine: b("mine"),
                                 from: s("from"),
                                 was_last: b("wasLast"),
+                                silent: b("silent"),
                             }
                         }
+                        "message_edited" => ProtocolEvent::MessageEdited {
+                            chat_mid: resp
+                                .extra
+                                .get("chatMid")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or_default()
+                                .to_string(),
+                        },
                         "chat_mute" => ProtocolEvent::ChatMute {
                             mid: resp
                                 .extra
