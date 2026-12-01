@@ -39,6 +39,7 @@ pub fn open_friends(parent: &impl IsA<gtk::Window>, deps: FriendsDeps) -> Friend
         .build();
 
     let header = libadwaita::HeaderBar::builder()
+        .decoration_layout(super::shell::decoration_layout_without_icon())
         .title_widget(
             &gtk::Label::builder()
                 .label(i18n::t("friends"))

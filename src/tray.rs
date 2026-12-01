@@ -42,14 +42,27 @@ struct LineTray {
     discord_rpc: bool,
 }
 
+/// A `line-gtk` icon the user installed in their icon theme overrides the
+/// bundled one (the tray sends pixels, so the theme alone is not enough).
+fn installed_tray_icon() -> Option<image::DynamicImage> {
+    let data = dirs::data_dir()?;
+    ["64x64", "128x128", "48x48", "256x256"]
+        .iter()
+        .map(|size| data.join(format!("icons/hicolor/{size}/apps/line-gtk.png")))
+        .find(|p| p.is_file())
+        .and_then(|p| image::open(p).ok())
+}
+
 fn tray_icon() -> ksni::Icon {
     static ICON: OnceLock<ksni::Icon> = OnceLock::new();
     ICON.get_or_init(|| {
-        let img = image::load_from_memory_with_format(
-            include_bytes!("../assets/icons/hicolor/64x64/apps/line-gtk.png"),
-            image::ImageFormat::Png,
-        )
-        .expect("bundled tray icon");
+        let img = installed_tray_icon().unwrap_or_else(|| {
+            image::load_from_memory_with_format(
+                include_bytes!("../assets/icons/hicolor/64x64/apps/line-gtk.png"),
+                image::ImageFormat::Png,
+            )
+            .expect("bundled tray icon")
+        });
         let (width, height) = img.dimensions();
         let mut data = img.into_rgba8().into_vec();
         for pixel in data.chunks_exact_mut(4) {

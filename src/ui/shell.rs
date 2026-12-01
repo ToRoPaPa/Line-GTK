@@ -62,6 +62,7 @@ pub fn build_shell_page() -> ShellWidgets {
         .build();
 
     let header = libadwaita::HeaderBar::new();
+    header.set_decoration_layout(Some(&decoration_layout_without_icon()));
 
     let brand_icon = gtk::Image::builder()
         .icon_name("line-gtk")
@@ -1186,4 +1187,23 @@ pub fn load_css() {
             gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
         );
     }
+}
+
+/// The desktop's button layout (e.g. KDE's `icon:minimize,maximize,close`)
+/// minus the window icon: the header already shows the app's own logo.
+pub(super) fn decoration_layout_without_icon() -> String {
+    let layout = gtk::Settings::default()
+        .and_then(|s| s.gtk_decoration_layout())
+        .map(|l| l.to_string())
+        .unwrap_or_else(|| ":minimize,maximize,close".into());
+    layout
+        .split(':')
+        .map(|side| {
+            side.split(',')
+                .filter(|b| !b.trim().is_empty() && b.trim() != "icon")
+                .collect::<Vec<_>>()
+                .join(",")
+        })
+        .collect::<Vec<_>>()
+        .join(":")
 }

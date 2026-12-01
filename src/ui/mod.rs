@@ -46,6 +46,14 @@ pub fn run(repo_root: PathBuf, data_dir: PathBuf) -> Result<()> {
         .build();
 
     app.connect_activate(move |app| {
+        // GApplication is already single-instance: launching again only sends
+        // "activate" here. Bring the existing window back instead of building
+        // a second UI (and a second sidecar / LINE session) in this process.
+        if let Some(window) = app.windows().first() {
+            window.set_visible(true);
+            window.present();
+            return;
+        }
         if let Err(e) = build_ui(app, repo_root.clone(), data_dir.clone()) {
             eprintln!("failed to start UI: {e:#}");
         }
@@ -273,6 +281,12 @@ fn register_app_icons(repo_root: &std::path::Path) {
     }
     if let Some(display) = gtk::gdk::Display::default() {
         let theme = gtk::IconTheme::for_display(&display);
+        // An icon installed in the user's/system theme wins; the bundled
+        // scalable SVG would otherwise be picked over installed PNGs.
+        if theme.has_icon("line-gtk") {
+            gtk::Window::set_default_icon_name("line-gtk");
+            return;
+        }
         theme.add_search_path(&icon_root);
         // Some environments also probe size folders directly under the search path.
         for size in ["48x48", "64x64", "128x128", "256x256"] {
