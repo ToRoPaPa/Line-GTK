@@ -652,6 +652,9 @@ pub(super) fn append_message(state: &AppState, msg: &MessageInfo, live: bool) {
                 .max_width_chars(42)
                 .css_classes(["line-bubble-text"])
                 .build();
+            if !msg.mentions.is_empty() {
+                label.set_markup(&mentions::mention_markup(&msg.text, &msg.mentions));
+            }
             bubble.append(&label);
             append_link_chips(state, &bubble, &msg.text);
         } else if !has_image && !waiting_visual {
@@ -1479,6 +1482,7 @@ pub(super) fn attach_audio_to_slot(state: &AppState, message_id: &str, path: &st
         unsent: false,
         silently_unsent: false,
         reply_to: None,
+        mentions: Vec::new(),
     };
     append_voice_card(state, &bubble, &msg, true);
 }
@@ -1650,7 +1654,7 @@ pub(super) fn handle_flex_action(
     }
     if kind == "message" {
         let text = action.data.clone().unwrap_or_else(|| action.label.clone());
-        if let Err(e) = state.sidecar.send_message(chat_mid, &text, None) {
+        if let Err(e) = state.sidecar.send_message(chat_mid, &text, None, &[]) {
             toast(
                 state,
                 &crate::i18n::tf("send_failed", &[("error", &e.to_string())]),

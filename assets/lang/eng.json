@@ -369,5 +369,6 @@
   "reply_to": "Replying to {name}",
   "reply_original": "Original message",
   "reply_not_loaded": "The original message isn't loaded; scroll up to load older messages",
-  "reply_unsent": "Unsent message"
+  "reply_unsent": "Unsent message",
+  "mention_all": "All"
 }

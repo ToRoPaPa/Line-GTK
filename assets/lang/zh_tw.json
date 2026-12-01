@@ -369,5 +369,6 @@
   "reply_to": "回覆 {name}",
   "reply_original": "原始訊息",
   "reply_not_loaded": "原始訊息不在目前載入的範圍內，請往上捲動載入更早的訊息",
-  "reply_unsent": "已收回的訊息"
+  "reply_unsent": "已收回的訊息",
+  "mention_all": "所有人"
 }

@@ -88,6 +88,7 @@ pub(super) struct AppState {
     pub reply_close: gtk::Button,
     /// The message the composer is replying to.
     pub replying_to: Rc<RefCell<Option<MessageInfo>>>,
+    pub mention_ui: Rc<super::mentions::MentionUi>,
     pub jump_banner_btn: gtk::Button,
     pub jump_banner_label: gtk::Label,
     pub pending: Rc<RefCell<HashMap<u64, Pending>>>,
@@ -189,6 +190,9 @@ pub(super) enum Pending {
     },
     ListStickers,
     Unsend,
+    MentionMembers {
+        chat_mid: String,
+    },
     FetchOlder {
         chat_mid: String,
     },

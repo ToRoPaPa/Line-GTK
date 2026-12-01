@@ -22,6 +22,7 @@ import { createListener } from "./listener.ts";
 import { createMessageView } from "./message_view.ts";
 import { createRichText, type TextSegment } from "./rich_text.ts";
 import { MessageCache } from "./message_cache.ts";
+import { lineMentions } from "./mentions.ts";
 
 type Json = Record<string, unknown>;
 
@@ -1218,6 +1219,7 @@ async function summarizeTalkMessage(
     flex,
     segments: unsent ? null : segments,
     replyTo: replyRef(raw),
+    mentions: contentType === "NONE" && !unsent ? lineMentions(text, meta) : [],
     unsent,
     silentlyUnsent,
     // Still sealed: Letter Sealing chunks present but no text came out.
@@ -2185,6 +2187,9 @@ async function handle(req: Json) {
       case "list_chats":
         await commands.listChats(id, !!params.force);
         break;
+      case "mention_members":
+        await commands.mentionMembers(id, String(params.chatMid ?? ""));
+        break;
       case "fetch_older_messages":
         await commands.fetchOlder(
           id,
@@ -2209,6 +2214,7 @@ async function handle(req: Json) {
           String(params.chatMid ?? ""),
           String(params.text ?? ""),
           String(params.replyTo ?? ""),
+          params.mentions,
         );
         break;
       case "send_audio":

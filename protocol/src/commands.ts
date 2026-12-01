@@ -9,6 +9,7 @@ import { persistRefreshedTokens } from "./session.ts";
 import { join } from "@std/path";
 import { atomicWriteJson } from "./storage.ts";
 import { coerceI64 } from "./messages.ts";
+import { fetchMentionMembers, mentionMetadata } from "./mentions.ts";
 import type { CachePolicy } from "./cache_policy.ts";
 import type { MessageCache } from "./message_cache.ts";
 import { friendName, picturePathOf } from "./contacts.ts";
@@ -745,13 +746,51 @@ export function createCommandService(runtime: CommandRuntime) {
     });
   }
 
+  /** Group members for the @ picker; one lookup per group per 10 minutes. */
+  const mentionCache = new Map<string, { at: number; members: unknown[] }>();
+  async function doMentionMembers(id: number | string | null, chatMid: string) {
+    const client = runtime.getClient();
+    if (!client) {
+      fail(id, "not_logged_in");
+      return;
+    }
+    const hit = mentionCache.get(chatMid);
+    if (hit && Date.now() - hit.at < 10 * 60_000) {
+      ok(id, { chatMid, members: hit.members });
+      return;
+    }
+    try {
+      const members = await dedupe(
+        `mentions:${chatMid}`,
+        () => fetchMentionMembers(client, chatMid),
+      );
+      const me = String(client.base.profile?.mid ?? "");
+      const list = members.filter((m) => m.mid !== me).map((m) => ({
+        mid: m.mid,
+        name: contactIndex.get(m.mid)?.name || m.name,
+      }));
+      mentionCache.set(chatMid, { at: Date.now(), members: list });
+      ok(id, { chatMid, members: list });
+    } catch (e) {
+      fail(id, e instanceof Error ? e.message : String(e));
+    }
+  }
+
   async function doSend(
     id: number | string | null,
     chatMid: string,
     text: string,
     replyTo = "",
+    rawMentions: unknown = null,
   ) {
     const relatedMessageId = /^\d+$/.test(replyTo) ? replyTo : undefined;
+    let contentMetadata: Record<string, string> = {};
+    let mentions: unknown[] = [];
+    try {
+      ({ contentMetadata, mentions } = mentionMetadata(text, rawMentions));
+    } catch {
+      // A bad range only loses the highlight; the text still goes out.
+    }
     const client = runtime.getClient();
     if (!client) {
       fail(id, "not_logged_in");
@@ -776,6 +815,7 @@ export function createCommandService(runtime: CommandRuntime) {
         text,
         e2ee,
         relatedMessageId,
+        contentMetadata,
       }) as unknown as Promise<typeof sent>;
     try {
       sent = await send(e2eeFirst);
@@ -836,6 +876,7 @@ export function createCommandService(runtime: CommandRuntime) {
     const [message] = await runtime.resolveReplies([{
       ...sentMessagePayload(sent, chatMid, text),
       replyTo: relatedMessageId ? { messageId: relatedMessageId } : null,
+      mentions,
     }]);
     msgCache.delete(chatMid);
     runtime.setChatCache(null);
@@ -856,6 +897,7 @@ export function createCommandService(runtime: CommandRuntime) {
     listChats: doListChats,
     fetchMessages: doFetchMessages,
     fetchOlder: doFetchOlder,
+    mentionMembers: doMentionMembers,
     sendMessage: doSend,
   };
 }

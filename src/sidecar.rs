@@ -272,11 +272,26 @@ impl Sidecar {
         )
     }
 
-    pub fn send_message(&self, chat_mid: &str, text: &str, reply_to: Option<&str>) -> Result<u64> {
+    pub fn send_message(
+        &self,
+        chat_mid: &str,
+        text: &str,
+        reply_to: Option<&str>,
+        mentions: &[crate::protocol::Mention],
+    ) -> Result<u64> {
         self.request(
             "send_message",
-            Some(json!({ "chatMid": chat_mid, "text": text, "replyTo": reply_to })),
+            Some(json!({
+                "chatMid": chat_mid,
+                "text": text,
+                "replyTo": reply_to,
+                "mentions": if mentions.is_empty() { None } else { Some(mentions) },
+            })),
         )
+    }
+
+    pub fn mention_members(&self, chat_mid: &str) -> Result<u64> {
+        self.request("mention_members", Some(json!({ "chatMid": chat_mid })))
     }
 
     pub fn send_audio(

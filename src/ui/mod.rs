@@ -9,6 +9,7 @@ mod events;
 mod friends;
 mod login;
 mod media;
+mod mentions;
 mod messages;
 mod notifications;
 mod settings;
@@ -124,6 +125,7 @@ fn build_ui(app: &Application, repo_root: PathBuf, data_dir: PathBuf) -> Result<
 
     let (tray_tx, tray_rx) = async_channel::unbounded::<crate::tray::TrayAction>();
 
+    let mention_ui = Rc::new(mentions::MentionUi::new(&shell.composer.root));
     let state = AppState {
         app: app.clone(),
         sidecar: sidecar.clone(),
@@ -183,6 +185,7 @@ fn build_ui(app: &Application, repo_root: PathBuf, data_dir: PathBuf) -> Result<
         reply_snippet: shell.reply_snippet,
         reply_close: shell.reply_close,
         replying_to: Rc::new(RefCell::new(None)),
+        mention_ui,
         jump_banner_btn: shell.jump_banner_btn,
         jump_banner_label: shell.jump_banner_label,
         pending: Rc::new(RefCell::new(HashMap::new())),
@@ -1060,6 +1063,11 @@ fn wire_scroll_pin(state: &AppState) {
 }
 
 fn send_current(state: &AppState) {
+    // Enter picks the highlighted member while the @ picker is open.
+    if mentions::is_open(state) {
+        mentions::accept_selected(state);
+        return;
+    }
     let text = state.composer.text().trim().to_string();
     if text.is_empty() {
         return;
@@ -1070,9 +1078,10 @@ fn send_current(state: &AppState) {
     };
     let reply = state.replying_to.borrow().clone();
     let reply_id = reply.as_ref().map(|m| m.id.clone());
+    let mentions = mentions::take_mentions(state, &text);
     match state
         .sidecar
-        .send_message(&chat_mid, &text, reply_id.as_deref())
+        .send_message(&chat_mid, &text, reply_id.as_deref(), &mentions)
     {
         Ok(id) => {
             messages::cancel_reply(state);
@@ -1101,6 +1110,7 @@ fn send_current(state: &AppState) {
                     unsent: false,
                     silently_unsent: false,
                     reply_to: reply.as_ref().map(messages::reply_info_of),
+                    mentions,
                 },
             );
             state.composer.set_text("");
@@ -1341,6 +1351,7 @@ fn wire_drop_attachments(state: &AppState) {
 fn wire_actions(state: &AppState) {
     let s = state.clone();
     state.composer.connect_send(move || send_current(&s));
+    mentions::wire(state);
 
     let s = state.clone();
     state.send_btn.connect_clicked(move |_| send_current(&s));
@@ -1694,6 +1705,7 @@ fn open_chat(state: &AppState, chat: &ChatInfo) {
     clear_messages(state);
     state.live_msgs.borrow_mut().clear();
     messages::cancel_reply(state);
+    mentions::reset(state);
     *state.msg_list_fp.borrow_mut() = None;
     match state.sidecar.fetch_messages(&chat.mid, 40) {
         Ok(id) => {

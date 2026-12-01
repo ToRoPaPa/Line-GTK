@@ -328,6 +328,7 @@ pub(super) fn send_sticker_now(
                     unsent: false,
                     silently_unsent: false,
                     reply_to: None,
+                    mentions: Vec::new(),
                 },
             );
             dismiss_new_marker(state);
@@ -677,6 +678,7 @@ pub(super) fn send_local_media_path(state: &AppState, path: PathBuf) {
                     unsent: false,
                     silently_unsent: false,
                     reply_to: None,
+                    mentions: Vec::new(),
                 },
             );
             show_upload_progress(state, 0.02, &crate::i18n::t("media_uploading"));
@@ -898,6 +900,7 @@ pub(super) fn finish_voice_record(state: &AppState, send: bool) {
                     unsent: false,
                     silently_unsent: false,
                     reply_to: None,
+                    mentions: Vec::new(),
                 },
             );
             show_upload_progress(state, 0.02, &crate::i18n::t("media_uploading"));

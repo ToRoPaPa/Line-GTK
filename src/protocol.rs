@@ -107,6 +107,19 @@ pub struct LinkPreviewInfo {
     pub failed: bool,
 }
 
+/// A mention in a text message, in characters (not UTF-16 units).
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct Mention {
+    #[serde(default)]
+    pub start: usize,
+    #[serde(default)]
+    pub end: usize,
+    #[serde(default)]
+    pub mid: String,
+    #[serde(default)]
+    pub all: bool,
+}
+
 /// The message a reply quotes. `text` is None when this client never had the
 /// original, so only its id is known.
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -174,6 +187,8 @@ pub struct MessageInfo {
     /// A LINE reply: the quoted message.
     #[serde(rename = "replyTo", default)]
     pub reply_to: Option<ReplyInfo>,
+    #[serde(default)]
+    pub mentions: Vec<Mention>,
 }
 
 #[derive(Debug, Clone)]

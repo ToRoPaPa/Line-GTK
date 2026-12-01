@@ -616,6 +616,11 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
                     tracing::warn!("older history failed: {}", error.as_deref().unwrap_or(""));
                     return;
                 }
+                if let Some(Pending::MentionMembers { chat_mid }) = pending.as_ref() {
+                    // Allow another try the next time "@" is typed.
+                    mentions::forget_request(state, chat_mid);
+                    return;
+                }
                 if matches!(pending, Some(Pending::Unsend)) {
                     let err = error.as_deref().unwrap_or("request failed");
                     toast(state, &crate::i18n::tf("unsend_failed", &[("error", err)]));
@@ -694,6 +699,9 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
                 }
                 // The sidecar follows up with a message_unsent event.
                 Some(Pending::Unsend) => {}
+                Some(Pending::MentionMembers { chat_mid }) => {
+                    mentions::apply_members(state, &chat_mid, &result);
+                }
                 Some(Pending::FetchOlder { chat_mid }) => {
                     if state.current_chat.borrow().as_deref() != Some(chat_mid.as_str()) {
                         return;

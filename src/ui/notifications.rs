@@ -16,7 +16,8 @@ pub(super) fn notify_incoming(state: &AppState, msg: &MessageInfo, peer_mid: &st
         .find(|c| c.mid == peer_mid)
         .map(|c| c.muted)
         .unwrap_or(false);
-    if muted {
+    // Like the LINE apps, a mention still notifies in a muted group.
+    if muted && !super::mentions::mentions_me(state, msg) {
         return;
     }
     let (name, avatar_path) = state
