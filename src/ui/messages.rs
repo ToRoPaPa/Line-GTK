@@ -295,6 +295,114 @@ fn jump_to_message(state: &AppState, message_id: &str) {
     }
 }
 
+/// LINE's six standard reactions, in the apps' order.
+const REACTIONS: [(&str, &str); 6] = [
+    ("NICE", "👍"),
+    ("LOVE", "❤️"),
+    ("FUN", "😆"),
+    ("AMAZING", "😮"),
+    ("SAD", "😢"),
+    ("OMG", "😱"),
+];
+
+fn my_reaction(state: &AppState, message_id: &str) -> Option<String> {
+    let me = state.self_mid.borrow().clone()?;
+    state
+        .msg_reactions
+        .borrow()
+        .get(message_id)?
+        .iter()
+        .find(|r| r.from == me)
+        .map(|r| r.kind.clone())
+}
+
+/// Chips under a message: one per reaction kind with its count; hover for
+/// who reacted, click to set or clear ours.
+fn render_reactions(state: &AppState, message_id: &str) {
+    let Some(slot) = state.reaction_slots.borrow().get(message_id).cloned() else {
+        return;
+    };
+    while let Some(child) = slot.first_child() {
+        slot.remove(&child);
+    }
+    let reactions = state
+        .msg_reactions
+        .borrow()
+        .get(message_id)
+        .cloned()
+        .unwrap_or_default();
+    let mine = my_reaction(state, message_id);
+    for (kind, emoji) in REACTIONS {
+        let who: Vec<&crate::protocol::Reaction> =
+            reactions.iter().filter(|r| r.kind == kind).collect();
+        if who.is_empty() {
+            continue;
+        }
+        let names: Vec<String> = who
+            .iter()
+            .map(|r| {
+                if state.self_mid.borrow().as_deref() == Some(r.from.as_str()) {
+                    crate::i18n::t("you")
+                } else {
+                    let n = peer_display_name(state, &r.from);
+                    if n == r.from {
+                        crate::i18n::t("they")
+                    } else {
+                        n
+                    }
+                }
+            })
+            .collect();
+        let chip = gtk::Button::builder()
+            .label(format!("{emoji} {}", who.len()))
+            .tooltip_text(names.join("、"))
+            .css_classes(["flat", "line-reaction-chip"])
+            .build();
+        if mine.as_deref() == Some(kind) {
+            chip.add_css_class("line-reaction-mine");
+        }
+        let (state_c, id) = (state.clone(), message_id.to_string());
+        chip.connect_clicked(move |_| toggle_reaction(&state_c, &id, kind));
+        slot.append(&chip);
+    }
+    slot.set_visible(slot.first_child().is_some());
+}
+
+/// Set our reaction to `kind`, or clear it when it already is `kind`.
+pub(super) fn toggle_reaction(state: &AppState, message_id: &str, kind: &str) {
+    let Some(chat) = state.current_chat.borrow().clone() else {
+        return;
+    };
+    let next = (my_reaction(state, message_id).as_deref() != Some(kind)).then_some(kind);
+    match state.sidecar.react(&chat, message_id, next) {
+        Ok(id) => {
+            state.pending.borrow_mut().insert(id, Pending::React);
+        }
+        Err(e) => toast(
+            state,
+            &crate::i18n::tf("reaction_failed", &[("error", &e.to_string())]),
+        ),
+    }
+}
+
+/// A reaction was added, changed or removed.
+pub(super) fn apply_reaction(state: &AppState, message_id: &str, from: &str, kind: Option<&str>) {
+    {
+        let mut all = state.msg_reactions.borrow_mut();
+        let Some(list) = all.get_mut(message_id) else {
+            return;
+        };
+        list.retain(|r| r.from != from);
+        if let Some(kind) = kind {
+            list.push(crate::protocol::Reaction {
+                kind: kind.to_string(),
+                from: from.to_string(),
+            });
+        }
+    }
+    render_reactions(state, message_id);
+}
+
 /// LINE only lets a sender unsend within 24 hours.
 const UNSEND_WINDOW_MS: i64 = 24 * 60 * 60 * 1000;
 
@@ -388,12 +496,13 @@ fn attach_message_menu(state: &AppState, widget: &gtk::Box, msg: &MessageInfo) {
 
 fn show_message_menu(state: &AppState, widget: &gtk::Box, msg: &MessageInfo, x: f64, y: f64) {
     let can_copy = !msg.text.trim().is_empty();
+    let can_react = !msg.unsent;
     let can_reply = !msg.unsent;
     let can_unsend = msg.mine
         && msg.id.chars().all(|c| c.is_ascii_digit())
         && msg.created_time > 0
         && now_ms() - msg.created_time < UNSEND_WINDOW_MS;
-    if !can_copy && !can_reply && !can_unsend {
+    if !can_copy && !can_react && !can_reply && !can_unsend {
         return;
     }
     let popover = gtk::Popover::builder().has_arrow(false).build();
@@ -413,6 +522,27 @@ fn show_message_menu(state: &AppState, widget: &gtk::Box, msg: &MessageInfo, x: 
         items.append(&button);
         button
     };
+    if can_react {
+        let row = gtk::Box::builder().spacing(2).build();
+        let mine = my_reaction(state, &msg.id);
+        for (kind, emoji) in REACTIONS {
+            let button = gtk::Button::builder()
+                .label(emoji)
+                .css_classes(["flat", "line-reaction-pick"])
+                .build();
+            if mine.as_deref() == Some(kind) {
+                button.add_css_class("line-reaction-mine");
+            }
+            let (state, popover, id) = (state.clone(), popover.clone(), msg.id.clone());
+            button.connect_clicked(move |_| {
+                popover.popdown();
+                toggle_reaction(&state, &id, kind);
+            });
+            row.append(&button);
+        }
+        items.append(&row);
+        items.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+    }
     if can_reply {
         let button = item(&crate::i18n::t("menu_reply"));
         let (state, popover, msg) = (state.clone(), popover.clone(), msg.clone());
@@ -839,6 +969,28 @@ pub(super) fn append_message(state: &AppState, msg: &MessageInfo, live: bool) {
     };
 
     row.set_child(Some(&outer));
+    if !is_pending && msg.id.chars().all(|c| c.is_ascii_digit()) && !msg.id.is_empty() {
+        let slot = gtk::Box::builder()
+            .spacing(4)
+            .halign(if msg.mine {
+                gtk::Align::End
+            } else {
+                gtk::Align::Start
+            })
+            .css_classes(["line-reactions"])
+            .visible(false)
+            .build();
+        bubble.append(&slot);
+        state
+            .reaction_slots
+            .borrow_mut()
+            .insert(msg.id.clone(), slot);
+        state
+            .msg_reactions
+            .borrow_mut()
+            .insert(msg.id.clone(), msg.reactions.clone());
+        render_reactions(state, &msg.id);
+    }
     if !is_pending && !msg.id.is_empty() {
         attach_message_menu(state, &outer, msg);
         state
@@ -1483,6 +1635,7 @@ pub(super) fn attach_audio_to_slot(state: &AppState, message_id: &str, path: &st
         silently_unsent: false,
         reply_to: None,
         mentions: Vec::new(),
+        reactions: Vec::new(),
     };
     append_voice_card(state, &bubble, &msg, true);
 }
@@ -1948,6 +2101,8 @@ pub(super) fn clear_messages(state: &AppState) {
     state.msg_created.borrow_mut().clear();
     state.pending_rows.borrow_mut().clear();
     state.msg_rows.borrow_mut().clear();
+    state.msg_reactions.borrow_mut().clear();
+    state.reaction_slots.borrow_mut().clear();
     *state.oldest_loaded.borrow_mut() = None;
     *state.older_loading.borrow_mut() = false;
     *state.older_exhausted.borrow_mut() = false;

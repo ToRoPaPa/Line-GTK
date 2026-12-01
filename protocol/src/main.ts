@@ -23,6 +23,11 @@ import { createMessageView } from "./message_view.ts";
 import { createRichText, type TextSegment } from "./rich_text.ts";
 import { MessageCache } from "./message_cache.ts";
 import { lineMentions } from "./mentions.ts";
+import {
+  normalizeReactions,
+  predefined,
+  reactionOperation,
+} from "./reactions.ts";
 
 type Json = Record<string, unknown>;
 
@@ -306,6 +311,13 @@ const listener = createListener({
   hydrateLiveMedia,
   upsertChatFromContact,
   onMessageDestroyed: messageDestroyed,
+  onOperation: (op) => {
+    const reaction = reactionOperation(op, myMid());
+    if (!reaction) return;
+    // The cached copy has the old reactions; the next fetch reloads them.
+    msgCache.delete(reaction.chatMid);
+    emitEvent("reaction", reaction);
+  },
   decorateMessages: async (msgs) =>
     await resolveReplies(await decorateSenders(msgs)),
   onReconnected: () => {
@@ -1003,6 +1015,7 @@ async function summarizeTalkMessage(
     contentMetadata?: Record<string, string>;
     relatedMessageId?: string | number | bigint;
     messageRelationType?: string | number;
+    reactions?: unknown;
   };
   const contentType = normType(raw.contentType);
   const meta = raw.contentMetadata ?? {};
@@ -1219,6 +1232,7 @@ async function summarizeTalkMessage(
     flex,
     segments: unsent ? null : segments,
     replyTo: replyRef(raw),
+    reactions: normalizeReactions(raw.reactions),
     mentions: contentType === "NONE" && !unsent ? lineMentions(text, meta) : [],
     unsent,
     silentlyUnsent,
@@ -2187,6 +2201,43 @@ async function handle(req: Json) {
       case "list_chats":
         await commands.listChats(id, !!params.force);
         break;
+      case "react": {
+        const messageId = String(params.messageId ?? "");
+        const kind = params.kind == null ? null : predefined(params.kind);
+        if (!client || !/^\d+$/.test(messageId)) {
+          fail(id, "reaction_invalid_message");
+          break;
+        }
+        if (params.kind != null && !kind) {
+          fail(id, "reaction_invalid_kind");
+          break;
+        }
+        try {
+          const reqSeq = await client.base.getReqseq();
+          if (kind) {
+            await client.base.talk.react({
+              id: BigInt(messageId),
+              reaction: kind,
+              reqSeq,
+            });
+          } else {
+            await client.base.talk.cancelReaction({
+              cancelReactionRequest: { reqSeq, messageId: BigInt(messageId) },
+            });
+          }
+          ok(id, { messageId, kind });
+          // Show it now; the SEND_REACTION push echo sets the same state.
+          emitEvent("reaction", {
+            chatMid: String(params.chatMid ?? ""),
+            messageId,
+            from: myMid(),
+            kind,
+          });
+        } catch (e) {
+          fail(id, e instanceof Error ? e.message : String(e));
+        }
+        break;
+      }
       case "mention_members":
         await commands.mentionMembers(id, String(params.chatMid ?? ""));
         break;

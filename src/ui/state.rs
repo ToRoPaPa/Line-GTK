@@ -89,6 +89,9 @@ pub(super) struct AppState {
     /// The message the composer is replying to.
     pub replying_to: Rc<RefCell<Option<MessageInfo>>>,
     pub mention_ui: Rc<super::mentions::MentionUi>,
+    /// Reactions per message id, and the row strip that shows them.
+    pub msg_reactions: Rc<RefCell<HashMap<String, Vec<crate::protocol::Reaction>>>>,
+    pub reaction_slots: Rc<RefCell<HashMap<String, gtk::Box>>>,
     pub jump_banner_btn: gtk::Button,
     pub jump_banner_label: gtk::Label,
     pub pending: Rc<RefCell<HashMap<u64, Pending>>>,
@@ -190,6 +193,7 @@ pub(super) enum Pending {
     },
     ListStickers,
     Unsend,
+    React,
     MentionMembers {
         chat_mid: String,
     },

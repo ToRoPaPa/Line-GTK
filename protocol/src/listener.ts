@@ -23,6 +23,13 @@ export type ListenerRuntime = {
     chatMid: string,
   ) => Promise<void>;
   upsertChatFromContact: (mid: string) => Promise<void>;
+  /** Every push operation, for features that only need the op itself. */
+  onOperation: (op: {
+    type?: unknown;
+    param1?: unknown;
+    param2?: unknown;
+    param3?: unknown;
+  }) => void;
   /** A message was unsent (by us on any device, or by someone else). */
   onMessageDestroyed: (op: {
     type: string;
@@ -50,6 +57,7 @@ export function createListener(runtime: ListenerRuntime) {
     hydrateLiveMedia,
     upsertChatFromContact,
     onMessageDestroyed,
+    onOperation,
     emitEvent,
   } = runtime;
 
@@ -139,6 +147,7 @@ export function createListener(runtime: ListenerRuntime) {
     }) => {
       try {
         const type = String(op?.type ?? "");
+        onOperation(op);
         if (
           type === "DESTROY_MESSAGE" || type === "NOTIFIED_DESTROY_MESSAGE"
         ) {

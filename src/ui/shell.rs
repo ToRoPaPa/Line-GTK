@@ -984,6 +984,16 @@ pub fn load_css() {
         }
         .line-reply-quote-name { font-size: 0.82em; font-weight: bold; opacity: 0.8; }
         .line-reply-quote-text { font-size: 0.86em; opacity: 0.75; }
+        .line-reactions { margin-top: 4px; }
+        .line-reaction-chip {
+            min-height: 0;
+            padding: 0 6px;
+            border-radius: 999px;
+            background: alpha(@borders, 0.35);
+            font-size: 0.85em;
+        }
+        .line-reaction-mine { background: alpha(#06c755, 0.35); }
+        .line-reaction-pick { font-size: 1.2em; padding: 2px 4px; }
         .line-msg-highlight { background: alpha(#06c755, 0.18); border-radius: 8px; }
 .line-sender-name { font-size: 0.85em; opacity: 0.75; margin-left: 4px; }
         .line-link-image { border-radius: 8px; }

@@ -290,6 +290,13 @@ impl Sidecar {
         )
     }
 
+    pub fn react(&self, chat_mid: &str, message_id: &str, kind: Option<&str>) -> Result<u64> {
+        self.request(
+            "react",
+            Some(json!({ "chatMid": chat_mid, "messageId": message_id, "kind": kind })),
+        )
+    }
+
     pub fn mention_members(&self, chat_mid: &str) -> Result<u64> {
         self.request("mention_members", Some(json!({ "chatMid": chat_mid })))
     }
@@ -727,6 +734,25 @@ fn read_loop<R: std::io::Read>(
                                 silent: b("silent"),
                             }
                         }
+                        "reaction" => ProtocolEvent::Reaction {
+                            message_id: resp
+                                .extra
+                                .get("messageId")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or_default()
+                                .to_string(),
+                            from: resp
+                                .extra
+                                .get("from")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or_default()
+                                .to_string(),
+                            kind: resp
+                                .extra
+                                .get("kind")
+                                .and_then(|v| v.as_str())
+                                .map(str::to_string),
+                        },
                         "message_edited" => ProtocolEvent::MessageEdited {
                             chat_mid: resp
                                 .extra

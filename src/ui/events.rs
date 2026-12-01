@@ -297,6 +297,13 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
                 }
             }
         }
+        ProtocolEvent::Reaction {
+            message_id,
+            from,
+            kind,
+        } => {
+            messages::apply_reaction(state, &message_id, &from, kind.as_deref());
+        }
         ProtocolEvent::MessageEdited { chat_mid } => {
             if state.current_chat.borrow().as_deref() == Some(chat_mid.as_str())
                 && let Ok(id) = state.sidecar.fetch_messages_force(&chat_mid, 40)
@@ -621,6 +628,14 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
                     mentions::forget_request(state, chat_mid);
                     return;
                 }
+                if matches!(pending, Some(Pending::React)) {
+                    let err = error.as_deref().unwrap_or("request failed");
+                    toast(
+                        state,
+                        &crate::i18n::tf("reaction_failed", &[("error", err)]),
+                    );
+                    return;
+                }
                 if matches!(pending, Some(Pending::Unsend)) {
                     let err = error.as_deref().unwrap_or("request failed");
                     toast(state, &crate::i18n::tf("unsend_failed", &[("error", err)]));
@@ -699,6 +714,8 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
                 }
                 // The sidecar follows up with a message_unsent event.
                 Some(Pending::Unsend) => {}
+                // The sidecar follows up with a reaction event.
+                Some(Pending::React) => {}
                 Some(Pending::MentionMembers { chat_mid }) => {
                     mentions::apply_members(state, &chat_mid, &result);
                 }

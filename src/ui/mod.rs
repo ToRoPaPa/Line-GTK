@@ -186,6 +186,8 @@ fn build_ui(app: &Application, repo_root: PathBuf, data_dir: PathBuf) -> Result<
         reply_close: shell.reply_close,
         replying_to: Rc::new(RefCell::new(None)),
         mention_ui,
+        msg_reactions: Rc::new(RefCell::new(HashMap::new())),
+        reaction_slots: Rc::new(RefCell::new(HashMap::new())),
         jump_banner_btn: shell.jump_banner_btn,
         jump_banner_label: shell.jump_banner_label,
         pending: Rc::new(RefCell::new(HashMap::new())),
@@ -1111,6 +1113,7 @@ fn send_current(state: &AppState) {
                     silently_unsent: false,
                     reply_to: reply.as_ref().map(messages::reply_info_of),
                     mentions,
+                    reactions: Vec::new(),
                 },
             );
             state.composer.set_text("");

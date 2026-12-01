@@ -107,6 +107,15 @@ pub struct LinkPreviewInfo {
     pub failed: bool,
 }
 
+/// One person's reaction to a message (LINE's six standard ones).
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Reaction {
+    #[serde(default)]
+    pub kind: String,
+    #[serde(default)]
+    pub from: String,
+}
+
 /// A mention in a text message, in characters (not UTF-16 units).
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 pub struct Mention {
@@ -189,6 +198,8 @@ pub struct MessageInfo {
     pub reply_to: Option<ReplyInfo>,
     #[serde(default)]
     pub mentions: Vec<Mention>,
+    #[serde(default)]
+    pub reactions: Vec<Reaction>,
 }
 
 #[derive(Debug, Clone)]
@@ -286,6 +297,12 @@ pub enum ProtocolEvent {
         was_last: bool,
         /// Unsent without a notice: drop the row instead.
         silent: bool,
+    },
+    /// Someone reacted to a message (`kind` None: reaction removed).
+    Reaction {
+        message_id: String,
+        from: String,
+        kind: Option<String>,
     },
     /// A message was edited; reload the thread if it is open.
     MessageEdited {
