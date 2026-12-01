@@ -37,7 +37,10 @@ impl ComposerInput {
         let scroller = gtk::ScrolledWindow::builder()
             .child(&view)
             .hscrollbar_policy(gtk::PolicyType::Never)
-            .vscrollbar_policy(gtk::PolicyType::Automatic)
+            // A visible scrollbar reserves its own minimum height (~58px), which
+            // made the empty composer two lines tall. Only show it once the
+            // text is taller than MAX_HEIGHT_PX (see below).
+            .vscrollbar_policy(gtk::PolicyType::External)
             .propagate_natural_height(true)
             .max_content_height(MAX_HEIGHT_PX)
             .hexpand(true)
@@ -79,6 +82,27 @@ impl ComposerInput {
             let ph = placeholder.clone();
             view.connect_preedit_changed(move |v, preedit| {
                 ph.set_visible(v.buffer().char_count() == 0 && preedit.is_empty());
+            });
+        }
+        {
+            // Grow one line at a time (Shift+Enter or wrapping) and switch the
+            // scrollbar on only when the text no longer fits.
+            let sc = scroller.clone();
+            let v = view.clone();
+            view.buffer().connect_changed(move |_| {
+                let (sc, v) = (sc.clone(), v.clone());
+                glib::idle_add_local_once(move || {
+                    let (_, natural, _, _) =
+                        v.measure(gtk::Orientation::Vertical, v.width().max(1));
+                    let policy = if natural > MAX_HEIGHT_PX {
+                        gtk::PolicyType::Automatic
+                    } else {
+                        gtk::PolicyType::External
+                    };
+                    if sc.vscrollbar_policy() != policy {
+                        sc.set_vscrollbar_policy(policy);
+                    }
+                });
             });
         }
         {
