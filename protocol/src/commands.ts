@@ -4,7 +4,8 @@ import {
   loginWithQR,
   type TalkMessage,
 } from "@evex/linejs";
-import { FileStorage } from "@evex/linejs/storage";
+import { openProtocolStorage } from "./protocol_storage.ts";
+import { persistRefreshedTokens } from "./session.ts";
 import { join } from "@std/path";
 import { atomicWriteJson } from "./storage.ts";
 import type { CachePolicy } from "./cache_policy.ts";
@@ -194,7 +195,7 @@ export function createCommandService(runtime: CommandRuntime) {
 
   async function doLoginQr(id: number | string | null) {
     runtime.setAuthDead(false);
-    const storage = new FileStorage(storagePath);
+    const storage = await openProtocolStorage(storagePath);
     // Docs: QR defaults to ANDROIDSECONDARY for call-capable sessions.
     const device = LINE_DEVICE === "DESKTOPWIN"
       ? "ANDROIDSECONDARY"
@@ -208,6 +209,11 @@ export function createCommandService(runtime: CommandRuntime) {
     );
     runtime.setClient(client);
     await saveAuth(client.authToken, device);
+    persistRefreshedTokens(
+      client,
+      () => runtime.getClient() === client,
+      (token) => saveAuth(token, device),
+    );
     const profile = await client.getMyProfile();
     patchE2eeGuards();
     await startListen();
@@ -236,7 +242,7 @@ export function createCommandService(runtime: CommandRuntime) {
       fail(id, "no_auth_token");
       return;
     }
-    const storage = new FileStorage(storagePath);
+    const storage = await openProtocolStorage(storagePath);
     let device = await loadAuthDevice();
     // Migrate legacy DESKTOPWIN sessions — tokens are device-bound; force re-QR.
     if (device === "DESKTOPWIN") {
@@ -255,6 +261,12 @@ export function createCommandService(runtime: CommandRuntime) {
     });
     runtime.setClient(client);
     await saveAuth(client.authToken, device);
+    const restored = client;
+    persistRefreshedTokens(
+      restored,
+      () => runtime.getClient() === restored,
+      (token) => saveAuth(token, device),
+    );
     const profile = await client.getMyProfile();
     patchE2eeGuards();
     await startListen();

@@ -4,7 +4,8 @@
  */
 
 import { Client, loginWithAuthToken, TalkMessage } from "@evex/linejs";
-import { FileStorage } from "@evex/linejs/storage";
+import { openProtocolStorage } from "./protocol_storage.ts";
+import { persistRefreshedTokens, restoreWithRetry } from "./session.ts";
 import { Buffer } from "node:buffer";
 import { fromFileUrl, join } from "@std/path";
 import { atomicWriteJson, ensurePrivateDir } from "./storage.ts";
@@ -2447,17 +2448,35 @@ if (needsAndroidRelogin) {
   });
 } else if (bootAuth) {
   try {
-    const storage = new FileStorage(storagePath);
+    const storage = await openProtocolStorage(storagePath);
     const device = bootDevice === "ANDROID" || bootDevice === "ANDROIDSECONDARY"
       ? bootDevice
       : "ANDROIDSECONDARY";
-    client = await loginWithAuthToken(bootAuth, {
-      device,
-      version: LINE_VERSION,
-      storage,
-      legy: LINE_LEGY,
-    });
+    // Starting right after login or resume, the network may not be up yet;
+    // retry for about a minute before sending the user to the login screen.
+    client = await restoreWithRetry(
+      () =>
+        loginWithAuthToken(bootAuth, {
+          device,
+          version: LINE_VERSION,
+          storage,
+          legy: LINE_LEGY,
+        }),
+      (attempt, waitMs, error) => {
+        console.error(
+          `[boot restore] attempt ${attempt} failed, retrying in ${waitMs} ms:`,
+          error instanceof Error ? error.message : String(error),
+        );
+        emitEvent("listen_down", { retryInMs: waitMs });
+      },
+    );
     await saveAuth(client.authToken, device);
+    const restored = client;
+    persistRefreshedTokens(
+      restored,
+      () => client === restored,
+      (token) => saveAuth(token, device),
+    );
     const profile = await client.getMyProfile();
     patchE2eeGuards();
     listener.start();
