@@ -449,8 +449,8 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
                         "loading" => {
                             // Cached rows are appended in idle chunks, so the list can
                             // still be empty here although messages are on their way.
-                            let showing_list = state.msg_stack.visible_child_name().as_deref()
-                                == Some("list");
+                            let showing_list =
+                                state.msg_stack.visible_child_name().as_deref() == Some("list");
                             if !showing_list && state.message_list.first_child().is_none() {
                                 set_msg_state(state, "loading", None);
                             } else {
@@ -654,8 +654,15 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
         }
         ProtocolEvent::LinkPreview(info) => {
             let url = info.url.clone();
-            state.link_previews.borrow_mut().insert(url.clone(), info.clone());
-            let cards = state.link_cards.borrow_mut().remove(&url).unwrap_or_default();
+            state
+                .link_previews
+                .borrow_mut()
+                .insert(url.clone(), info.clone());
+            let cards = state
+                .link_cards
+                .borrow_mut()
+                .remove(&url)
+                .unwrap_or_default();
             for card in cards.iter().filter_map(|w| w.upgrade()) {
                 super::messages::fill_link_card(&card, &url, Some(&info));
             }

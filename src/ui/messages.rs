@@ -372,8 +372,7 @@ pub(super) fn append_message(state: &AppState, msg: &MessageInfo, live: bool) {
         let chat_mid = state.current_chat.borrow().clone().unwrap_or_default();
         if is_group_mid(&chat_mid) {
             // Group chat: avatar + name on the first message of a run, like LINE.
-            let first_of_run =
-                state.last_sender.borrow().as_deref() != Some(msg.from.as_str());
+            let first_of_run = state.last_sender.borrow().as_deref() != Some(msg.from.as_str());
             const AVATAR_PX: i32 = 34;
             let name = msg
                 .sender_name
@@ -424,7 +423,11 @@ pub(super) fn append_message(state: &AppState, msg: &MessageInfo, live: bool) {
         }
         outer.append(&gtk::Box::builder().hexpand(true).build());
     }
-    *state.last_sender.borrow_mut() = if msg.mine { None } else { Some(msg.from.clone()) };
+    *state.last_sender.borrow_mut() = if msg.mine {
+        None
+    } else {
+        Some(msg.from.clone())
+    };
 
     row.set_child(Some(&outer));
     if is_pending {
@@ -1266,7 +1269,11 @@ fn append_sticon_text(bubble: &gtk::Box, segs: &[crate::protocol::TextSegment], 
     if emoji_only {
         let count = segs.iter().filter(|seg| seg.kind == "sticon").count();
         let px = if count <= 3 { 64 } else { 36 };
-        bubble.remove_css_class(if mine { "line-bubble-out" } else { "line-bubble-in" });
+        bubble.remove_css_class(if mine {
+            "line-bubble-out"
+        } else {
+            "line-bubble-in"
+        });
         bubble.add_css_class("line-bubble-sticker");
         let flow = gtk::FlowBox::builder()
             .selection_mode(gtk::SelectionMode::None)
@@ -1277,7 +1284,11 @@ fn append_sticon_text(bubble: &gtk::Box, segs: &[crate::protocol::TextSegment], 
             .row_spacing(2)
             .build();
         for seg in segs.iter().filter(|seg| seg.kind == "sticon") {
-            match seg.path.as_deref().filter(|p| std::path::Path::new(p).exists()) {
+            match seg
+                .path
+                .as_deref()
+                .filter(|p| std::path::Path::new(p).exists())
+            {
                 Some(path) => {
                     let pic = gtk::Picture::builder()
                         .width_request(px)
@@ -1309,13 +1320,15 @@ fn append_sticon_text(bubble: &gtk::Box, segs: &[crate::protocol::TextSegment], 
         let texture = seg
             .path
             .as_deref()
-            .and_then(|p| gdk_pixbuf::Pixbuf::from_file_at_scale(p, INLINE_PX, INLINE_PX, true).ok())
+            .and_then(|p| {
+                gdk_pixbuf::Pixbuf::from_file_at_scale(p, INLINE_PX, INLINE_PX, true).ok()
+            })
             .map(|pb| gdk::Texture::for_pixbuf(&pb));
         let mut end = buffer.end_iter();
         match texture {
             Some(tex) => {
                 buffer.insert_paintable(&mut end, &tex);
-                plain.push_str("囗");
+                plain.push('囗');
             }
             None => {
                 buffer.insert(&mut end, &seg.alt);

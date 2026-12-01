@@ -65,7 +65,8 @@ fn tray_icon() -> ksni::Icon {
         });
         let (width, height) = img.dimensions();
         let mut data = img.into_rgba8().into_vec();
-        for pixel in data.chunks_exact_mut(4) {
+        let (pixels, _) = data.as_chunks_mut::<4>();
+        for pixel in pixels {
             pixel.rotate_right(1); // rgba -> argb
         }
         ksni::Icon {

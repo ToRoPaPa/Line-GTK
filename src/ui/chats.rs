@@ -255,7 +255,13 @@ pub(super) fn maybe_restore_last_chat(state: &AppState) {
 pub(super) fn build_chat_row(
     chat: &ChatInfo,
     compact: bool,
-) -> (gtk::ListBoxRow, gtk::Picture, gtk::Label, gtk::Label, gtk::Label) {
+) -> (
+    gtk::ListBoxRow,
+    gtk::Picture,
+    gtk::Label,
+    gtk::Label,
+    gtk::Label,
+) {
     let row = gtk::ListBoxRow::new();
     row.set_tooltip_text(Some(&chat.name));
     let box_ = gtk::Box::builder()
@@ -321,7 +327,11 @@ pub(super) fn build_chat_row(
             vec!["line-unread"]
         })
         .halign(gtk::Align::End)
-        .valign(if compact { gtk::Align::End } else { gtk::Align::Start })
+        .valign(if compact {
+            gtk::Align::End
+        } else {
+            gtk::Align::Start
+        })
         .visible(chat.unread > 0)
         .build();
     if compact {
@@ -410,7 +420,11 @@ pub(super) fn format_activity(ts: i64) -> String {
     if ts <= 0 {
         return String::new();
     }
-    let secs = if ts > 1_000_000_000_000 { ts / 1000 } else { ts };
+    let secs = if ts > 1_000_000_000_000 {
+        ts / 1000
+    } else {
+        ts
+    };
     let Some(dt) = chrono::DateTime::from_timestamp(secs, 0) else {
         return String::new();
     };
@@ -574,7 +588,11 @@ pub(super) fn record_peer_read(
         return false;
     }
     // In 1:1 chats the reader is the peer, whose mid is the chat mid.
-    let reader = if user_mid.is_empty() { chat_mid } else { user_mid };
+    let reader = if user_mid.is_empty() {
+        chat_mid
+    } else {
+        user_mid
+    };
     if state.self_mid.borrow().as_deref() == Some(reader) {
         return false; // our own reads synced from another device
     }

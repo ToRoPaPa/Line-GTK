@@ -176,7 +176,7 @@ pub enum ProtocolEvent {
     ListenDown {
         retry_in_ms: u64,
     },
-    Message(MessageInfo),
+    Message(Box<MessageInfo>),
     Chats {
         chats: Vec<ChatInfo>,
         cached: bool,

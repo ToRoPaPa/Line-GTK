@@ -150,7 +150,10 @@ export function createRichText(opts: { cacheDir: string }) {
     ranges.forEach((r, i) => {
       if (r.s < cursor || r.e > text.length) return;
       if (r.s > cursor) {
-        segments.push({ kind: "text", text: stripPua(text.slice(cursor, r.s)) });
+        segments.push({
+          kind: "text",
+          text: stripPua(text.slice(cursor, r.s)),
+        });
       }
       segments.push({
         kind: "sticon",
@@ -297,11 +300,12 @@ export function createRichText(opts: { cacheDir: string }) {
     for (const m of head.matchAll(/<meta\b[^>]*>/gi)) {
       const tag = m[0];
       const key = /\b(?:property|name)\s*=\s*["']([^"']+)["']/i.exec(tag)?.[1];
-      const content =
-        /\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(tag);
+      const content = /\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(tag);
       if (!key || !content) continue;
       const k = key.toLowerCase();
-      if (!out.has(k)) out.set(k, decodeEntities(content[1] ?? content[2] ?? ""));
+      if (!out.has(k)) {
+        out.set(k, decodeEntities(content[1] ?? content[2] ?? ""));
+      }
     }
     const title = /<title[^>]*>([^<]*)<\/title>/i.exec(head)?.[1];
     if (title && !out.has("title")) out.set("title", decodeEntities(title));
@@ -453,8 +457,10 @@ export function createRichText(opts: { cacheDir: string }) {
         // Failures retry after 6 h; successes are kept for 14 days.
         const ttl = cached.failed ? 6 * 3600_000 : 14 * 86400_000;
         const imgOk = !cached.imagePath ||
-          await Deno.stat(String(cached.imagePath)).then(() => true, () =>
-            false);
+          await Deno.stat(String(cached.imagePath)).then(
+            () => true,
+            () => false,
+          );
         if (age < ttl && imgOk) {
           previewMem.set(url, cached);
           return cached;
