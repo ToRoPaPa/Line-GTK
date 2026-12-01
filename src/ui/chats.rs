@@ -102,6 +102,7 @@ pub(super) fn upsert_chat_row(state: &AppState, chat: ChatInfo) {
     let existed = state.chats.borrow().iter().any(|c| c.mid == mid);
 
     if existed {
+        let mut newer = false;
         if let Some(cur) = state.chats.borrow_mut().iter_mut().find(|c| c.mid == mid) {
             if !chat.name.is_empty() && chat.name != mid {
                 cur.name = chat.name.clone();
@@ -114,6 +115,7 @@ pub(super) fn upsert_chat_row(state: &AppState, chat: ChatInfo) {
             }
             if chat.last_activity > cur.last_activity {
                 cur.last_activity = chat.last_activity;
+                newer = true;
             }
             if let Some(path) = chat.avatar_path.clone() {
                 cur.avatar_path = Some(path);
@@ -124,9 +126,11 @@ pub(super) fn upsert_chat_row(state: &AppState, chat: ChatInfo) {
         {
             label.set_text(&chat.preview);
         }
-        // Refresh visible name on the row: rebuild is heavy; update via child labels if needed.
-        // Promote to top so new activity is obvious.
-        promote_chat_to_top(state, &mid);
+        // Promote to top only for new activity; a renamed contact or a new
+        // avatar is not a reason to reorder the list.
+        if newer {
+            promote_chat_to_top(state, &mid);
+        }
         // Update name label on the row (first heading label in the row).
         if let Some(pos) = state.chats.borrow().iter().position(|c| c.mid == mid)
             && let Some(row) = state.chat_list.row_at_index(pos as i32)

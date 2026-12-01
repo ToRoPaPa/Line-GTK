@@ -1866,36 +1866,26 @@ async function upsertChatFromMessage(message: Json) {
   }
 }
 
+/**
+ * A contact changed (profile update, friend added): refresh the name and
+ * picture of its chat row. Never creates a row or reorders the list; the
+ * LINE apps only show a chat once there are messages, and a profile change
+ * is not chat activity.
+ */
 async function upsertChatFromContact(mid: string) {
   if (!mid || (!mid.startsWith("u") && !mid.startsWith("c"))) return;
+  const row = chatCache?.chats.find((x) => x.mid === mid);
+  if (!row) return;
   const info = await resolveContactInfo(mid);
-  if (!chatCache) chatCache = { at: Date.now(), chats: [] };
-  let row = chatCache.chats.find((x) => x.mid === mid);
-  const created = !row;
-  if (!row) {
-    row = {
-      mid,
-      name: info.name,
-      kind: info.kind,
-      picturePath: info.picturePath,
-      avatarPath: await existingFile(join(avatarDir, `${mid}.jpg`)),
-      lastActivity: Date.now(),
-      unread: 0,
-      preview: "",
-    };
-  } else {
-    row.name = info.name || row.name;
-    row.kind = info.kind || row.kind;
-    row.picturePath = info.picturePath ?? row.picturePath ?? null;
-  }
-  chatCache.chats = [row, ...chatCache.chats.filter((c) => c.mid !== mid)];
-  chatCache.at = Date.now();
+  row.name = info.name || row.name;
+  row.kind = info.kind || row.kind;
+  row.picturePath = info.picturePath ?? row.picturePath ?? null;
   try {
     await atomicWriteJson(chatCachePath, chatCache);
   } catch (error) {
     console.error("[chat-contact-cache]", mid, error);
   }
-  emitEvent("chat_upsert", { chat: row, created });
+  emitEvent("chat_upsert", { chat: row, created: false });
   if (row.picturePath && !row.avatarPath) hydrateAvatars([row]);
 }
 
