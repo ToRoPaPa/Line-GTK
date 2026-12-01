@@ -1,5 +1,6 @@
 import type { Client } from "@evex/linejs";
 import { join } from "@std/path";
+import { boundedDownload, METADATA_MAX_BYTES } from "./safe_download.ts";
 import { atomicWriteTextFile } from "./storage.ts";
 import type { CachePolicy } from "./cache_policy.ts";
 
@@ -182,11 +183,11 @@ export function createStickerService(runtime: StickerRuntime) {
     try {
       const url =
         `https://stickershop.line-scdn.net/stickershop/v1/product/${pkg.id}/android/productInfo.meta`;
-      const r = await fetch(url);
-      if (!r.ok) {
+      const download = await boundedDownload(url, METADATA_MAX_BYTES);
+      if (!download) {
         return { name: pkg.name || pkg.id, version: pkg.version, stickers: [] };
       }
-      const meta = await r.json() as {
+      const meta = JSON.parse(new TextDecoder().decode(download.bytes)) as {
         stickers?: { id?: number | string }[];
         title?: Record<string, string> | string;
         version?: number | string;

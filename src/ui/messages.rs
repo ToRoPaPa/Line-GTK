@@ -1529,6 +1529,7 @@ fn append_sticon_text(bubble: &gtk::Box, segs: &[crate::protocol::TextSegment], 
         let texture = seg
             .path
             .as_deref()
+            .filter(|p| crate::sticker_anim::safe_image_info(p).is_some())
             .and_then(|p| {
                 gdk_pixbuf::Pixbuf::from_file_at_scale(p, INLINE_PX, INLINE_PX, true).ok()
             })

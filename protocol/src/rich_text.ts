@@ -10,6 +10,11 @@
  * the linked site — never through LINE servers, so this adds no LINE API load.
  */
 import { join } from "@std/path";
+import {
+  boundedDownload,
+  IMAGE_MAX_BYTES,
+  METADATA_MAX_BYTES,
+} from "./safe_download.ts";
 import { atomicWriteTextFile, ensurePrivateDir } from "./storage.ts";
 
 type Json = Record<string, unknown>;
@@ -109,12 +114,9 @@ export function createRichText(opts: { cacheDir: string }) {
       } catch { /* not cached */ }
       for (const url of sticonUrls(s)) {
         try {
-          const r = await fetch(url, { signal: AbortSignal.timeout(8000) });
-          if (!r.ok) {
-            await r.body?.cancel();
-            continue;
-          }
-          const bytes = new Uint8Array(await r.arrayBuffer());
+          const download = await boundedDownload(url, IMAGE_MAX_BYTES, 8000);
+          if (!download) continue;
+          const bytes = download.bytes;
           if (bytes.length < 8) continue;
           await Deno.writeFile(path, bytes, { mode: 0o600 });
           return path;
@@ -375,14 +377,17 @@ export function createRichText(opts: { cacheDir: string }) {
     const yt = youtubeId(u);
     if (yt) {
       try {
-        const r = await fetch(
+        const download = await boundedDownload(
           `https://www.youtube.com/oembed?format=json&url=${
             encodeURIComponent(`https://www.youtube.com/watch?v=${yt}`)
           }`,
-          { signal: AbortSignal.timeout(8000) },
+          METADATA_MAX_BYTES,
+          8000,
         );
-        if (r.ok) {
-          const j = await r.json() as Record<string, string>;
+        if (download) {
+          const j = JSON.parse(
+            new TextDecoder().decode(download.bytes),
+          ) as Record<string, string>;
           const imagePath = await saveImage(
             `https://i.ytimg.com/vi/${encodeURIComponent(yt)}/hqdefault.jpg`,
             u,
@@ -397,7 +402,6 @@ export function createRichText(opts: { cacheDir: string }) {
             video: true,
           };
         }
-        await r.body?.cancel();
       } catch { /* fall back to OG */ }
     }
 
