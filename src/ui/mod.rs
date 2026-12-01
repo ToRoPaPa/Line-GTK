@@ -188,6 +188,7 @@ fn build_ui(app: &Application, repo_root: PathBuf, data_dir: PathBuf) -> Result<
         mention_ui,
         msg_reactions: Rc::new(RefCell::new(HashMap::new())),
         reaction_slots: Rc::new(RefCell::new(HashMap::new())),
+        drafts: Rc::new(RefCell::new(HashMap::new())),
         jump_banner_btn: shell.jump_banner_btn,
         jump_banner_label: shell.jump_banner_label,
         pending: Rc::new(RefCell::new(HashMap::new())),
@@ -1678,7 +1679,21 @@ fn open_chat(state: &AppState, chat: &ChatInfo) {
 
     // Also select when user opens a chat manually.
     select_sidebar_chat(state, Some(chat.mid.as_str()));
-    state.current_chat.borrow_mut().replace(chat.mid.clone());
+    // Keep what was typed for the chat we leave; bring back this chat's.
+    let previous = state.current_chat.borrow_mut().replace(chat.mid.clone());
+    {
+        let mut drafts = state.drafts.borrow_mut();
+        if let Some(previous) = previous {
+            let text = state.composer.text();
+            if text.trim().is_empty() {
+                drafts.remove(&previous);
+            } else {
+                drafts.insert(previous, text);
+            }
+        }
+        let restored = drafts.remove(&chat.mid).unwrap_or_default();
+        state.composer.set_text(&restored);
+    }
     hide_upload_progress(state);
     {
         let mut cfg = state.config.borrow_mut();

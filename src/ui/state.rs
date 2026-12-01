@@ -92,6 +92,8 @@ pub(super) struct AppState {
     /// Reactions per message id, and the row strip that shows them.
     pub msg_reactions: Rc<RefCell<HashMap<String, Vec<crate::protocol::Reaction>>>>,
     pub reaction_slots: Rc<RefCell<HashMap<String, gtk::Box>>>,
+    /// Unsent composer text per chat, kept while switching chats.
+    pub drafts: Rc<RefCell<HashMap<String, String>>>,
     pub jump_banner_btn: gtk::Button,
     pub jump_banner_label: gtk::Label,
     pub pending: Rc<RefCell<HashMap<u64, Pending>>>,

@@ -130,7 +130,9 @@ impl ComposerInput {
     }
 
     pub fn set_text(&self, text: &str) {
-        self.view.buffer().set_text(text);
+        let buffer = self.view.buffer();
+        buffer.set_text(text);
+        buffer.place_cursor(&buffer.end_iter());
     }
 
     pub fn set_placeholder_text(&self, text: Option<&str>) {
