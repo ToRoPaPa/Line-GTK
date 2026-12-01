@@ -991,6 +991,7 @@ pub fn load_css() {
         }
         .line-reply-quote-name { font-size: 0.82em; font-weight: bold; opacity: 0.8; }
         .line-reply-quote-text { font-size: 0.86em; opacity: 0.75; }
+        .line-chat-filter button { padding: 2px 10px; min-height: 0; font-size: 0.9em; }
         .line-reactions { margin-top: 4px; }
         .line-reaction-chip {
             min-height: 0;

@@ -12,6 +12,7 @@ pub(super) fn apply_chats(state: &AppState, mut chats: Vec<ChatInfo>, cached: bo
             chat.preview = localize_preview(&chat.preview);
         }
     }
+    chat_organize::pinned_first(state, &mut chats);
 
     for chat in &chats {
         let (row, avatar, preview, badge, time) =
@@ -29,11 +30,15 @@ pub(super) fn apply_chats(state: &AppState, mut chats: Vec<ChatInfo>, cached: bo
             .chat_unread_badges
             .borrow_mut()
             .insert(chat.mid.clone(), badge);
+        if chat_organize::is_pinned(state, &chat.mid) {
+            chat_organize::set_row_pinned(&row, true);
+        }
         state.chat_list.append(&row);
     }
 
     let n = chats.len();
     *state.chats.borrow_mut() = chats;
+    chat_organize::refilter(state);
 
     if n == 0 {
         set_side_state(state, "empty", Some(&crate::i18n::t("no_chats")));
@@ -158,8 +163,11 @@ pub(super) fn upsert_chat_row(state: &AppState, chat: ChatInfo) {
         .chat_unread_badges
         .borrow_mut()
         .insert(mid.clone(), badge);
-    state.chats.borrow_mut().insert(0, chat);
-    state.chat_list.prepend(&row);
+    let at = chat_organize::pinned_count(state, None);
+    let visible = chat_organize::chat_visible(state, &chat, &state.search_entry.text());
+    state.chats.borrow_mut().insert(at, chat);
+    state.chat_list.insert(&row, at as i32);
+    row.set_visible(visible);
     set_side_state(state, "list", None);
     let n = state.chats.borrow().len();
     state.status.set_text(&crate::i18n::tf(
@@ -175,17 +183,24 @@ pub(super) fn promote_chat_to_top(state: &AppState, mid: &str) {
         chats.iter().position(|c| c.mid == mid)
     };
     let Some(pos) = pos else { return };
-    if pos == 0 {
+    // Pinned chats stay above the rest: others go to the top of the unpinned part.
+    let target = if chat_organize::is_pinned(state, mid) {
+        0
+    } else {
+        chat_organize::pinned_count(state, Some(mid))
+    };
+    if pos == target {
         return;
     }
     {
         let mut chats = state.chats.borrow_mut();
         let chat = chats.remove(pos);
-        chats.insert(0, chat);
+        let len = chats.len();
+        chats.insert(target.min(len), chat);
     }
     if let Some(row) = state.chat_list.row_at_index(pos as i32) {
         state.chat_list.remove(&row);
-        state.chat_list.prepend(&row);
+        state.chat_list.insert(&row, target as i32);
         if state.config.borrow().animations {
             row.add_css_class("line-chat-bump");
             let row_c = row.clone();

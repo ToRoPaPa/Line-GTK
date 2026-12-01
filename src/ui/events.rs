@@ -200,6 +200,7 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
                 }
             }
             set_chat_time(state, &peer, msg.created_time);
+            chat_organize::unhide_on_activity(state, &peer);
             promote_chat_to_top(state, &peer);
 
             let current = state.current_chat.borrow().clone();

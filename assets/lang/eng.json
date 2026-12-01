@@ -373,5 +373,13 @@
   "mention_all": "All",
   "reaction_failed": "Couldn't send the reaction: {error}",
   "search_no_match": "No match",
-  "search_in_chat": "Search this chat (Ctrl+F)"
+  "search_in_chat": "Search this chat (Ctrl+F)",
+  "chat_filter_all": "All",
+  "chat_filter_friends": "Friends",
+  "chat_filter_groups": "Groups",
+  "chat_filter_official": "Official",
+  "chat_pin": "Pin",
+  "chat_unpin": "Unpin",
+  "chat_hide": "Hide chat",
+  "chat_hidden_toast": "Hidden until the next message"
 }

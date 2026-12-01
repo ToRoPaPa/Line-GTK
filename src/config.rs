@@ -64,6 +64,12 @@ pub struct AppConfig {
     pub download_dir_video: String,
     pub download_dir_audio: String,
     pub download_dir_file: String,
+    /// Chats pinned to the top of the list, by mid.
+    pub pinned_chats: Vec<String>,
+    /// Chats hidden from the list until their next message, by mid.
+    pub hidden_chats: Vec<String>,
+    /// Chat list category: all | friends | groups | official.
+    pub chat_filter: String,
 }
 
 impl Default for AppConfig {
@@ -101,6 +107,9 @@ impl Default for AppConfig {
             download_dir_video: String::new(),
             download_dir_audio: String::new(),
             download_dir_file: String::new(),
+            pinned_chats: Vec::new(),
+            hidden_chats: Vec::new(),
+            chat_filter: "all".into(),
         }
     }
 }

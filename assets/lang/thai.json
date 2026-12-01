@@ -373,5 +373,13 @@
   "mention_all": "ทุกคน",
   "reaction_failed": "ส่งรีแอคชันไม่สำเร็จ: {error}",
   "search_no_match": "ไม่พบ",
-  "search_in_chat": "ค้นหาในแชท (Ctrl+F)"
+  "search_in_chat": "ค้นหาในแชท (Ctrl+F)",
+  "chat_filter_all": "ทั้งหมด",
+  "chat_filter_friends": "เพื่อน",
+  "chat_filter_groups": "กลุ่ม",
+  "chat_filter_official": "บัญชีทางการ",
+  "chat_pin": "ปักหมุด",
+  "chat_unpin": "เลิกปักหมุด",
+  "chat_hide": "ซ่อนแชท",
+  "chat_hidden_toast": "ซ่อนแล้ว จะแสดงอีกครั้งเมื่อมีข้อความใหม่"
 }

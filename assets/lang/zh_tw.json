@@ -373,5 +373,13 @@
   "mention_all": "所有人",
   "reaction_failed": "無法送出回應：{error}",
   "search_no_match": "找不到",
-  "search_in_chat": "搜尋聊天內容（Ctrl+F）"
+  "search_in_chat": "搜尋聊天內容（Ctrl+F）",
+  "chat_filter_all": "全部",
+  "chat_filter_friends": "好友",
+  "chat_filter_groups": "群組",
+  "chat_filter_official": "官方帳號",
+  "chat_pin": "置頂",
+  "chat_unpin": "取消置頂",
+  "chat_hide": "隱藏聊天室",
+  "chat_hidden_toast": "已隱藏，有新訊息時會再出現"
 }
