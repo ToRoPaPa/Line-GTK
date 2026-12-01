@@ -23,6 +23,7 @@ import { createMessageView } from "./message_view.ts";
 import { createRichText, type TextSegment } from "./rich_text.ts";
 import { MessageCache } from "./message_cache.ts";
 import { lineMentions } from "./mentions.ts";
+import { locationPayload } from "./locations.ts";
 import {
   normalizeReactions,
   predefined,
@@ -1016,6 +1017,7 @@ async function summarizeTalkMessage(
     relatedMessageId?: string | number | bigint;
     messageRelationType?: string | number;
     reactions?: unknown;
+    location?: unknown;
   };
   const contentType = normType(raw.contentType);
   const meta = raw.contentMetadata ?? {};
@@ -1233,6 +1235,7 @@ async function summarizeTalkMessage(
     segments: unsent ? null : segments,
     replyTo: replyRef(raw),
     reactions: normalizeReactions(raw.reactions),
+    ...locationPayload(raw, contentType),
     mentions: contentType === "NONE" && !unsent ? lineMentions(text, meta) : [],
     unsent,
     silentlyUnsent,

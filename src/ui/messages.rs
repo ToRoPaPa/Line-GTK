@@ -403,6 +403,55 @@ pub(super) fn apply_reaction(state: &AppState, message_id: &str, from: &str, kin
     render_reactions(state, message_id);
 }
 
+/// A received location: title, address and a link to open it on a map.
+/// Nothing is fetched until the link is clicked. Based on
+/// yu88569/Line-yux@ee3aab1 as ported in TangerineNightmare/line-gtk-super.
+fn append_location_card(bubble: &gtk::Box, location: &crate::protocol::LocationInfo) {
+    let card = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(4)
+        .width_request(220)
+        .css_classes(["line-flex-card"])
+        .build();
+    let title = if location.title.is_empty() {
+        crate::i18n::t("location")
+    } else {
+        location.title.clone()
+    };
+    card.append(
+        &gtk::Label::builder()
+            .label(format!("📍 {title}"))
+            .xalign(0.0)
+            .wrap(true)
+            .css_classes(["heading"])
+            .build(),
+    );
+    if !location.address.is_empty() {
+        card.append(
+            &gtk::Label::builder()
+                .label(&location.address)
+                .xalign(0.0)
+                .wrap(true)
+                .selectable(true)
+                .css_classes(["caption"])
+                .build(),
+        );
+    }
+    let url = format!(
+        "https://www.google.com/maps/search/?api=1&query={:.6},{:.6}",
+        location.latitude, location.longitude
+    );
+    let open = gtk::Button::builder()
+        .label(crate::i18n::t("location_open_map"))
+        .halign(gtk::Align::Start)
+        .tooltip_text(&url)
+        .css_classes(["flat"])
+        .build();
+    open.connect_clicked(move |_| open_uri(&url));
+    card.append(&open);
+    bubble.append(&card);
+}
+
 /// LINE only lets a sender unsend within 24 hours.
 const UNSEND_WINDOW_MS: i64 = 24 * 60 * 60 * 1000;
 
@@ -776,6 +825,8 @@ pub(super) fn append_message(state: &AppState, msg: &MessageInfo, live: bool) {
         append_voice_card(state, &bubble, msg, has_audio);
     } else if is_file {
         append_file_card(state, &bubble, msg);
+    } else if let Some(location) = msg.location.as_ref() {
+        append_location_card(&bubble, location);
     } else {
         let show_text = !msg.text.is_empty()
             && msg.text != "[Image]"
@@ -1654,6 +1705,7 @@ pub(super) fn attach_audio_to_slot(state: &AppState, message_id: &str, path: &st
         reply_to: None,
         mentions: Vec::new(),
         reactions: Vec::new(),
+        location: None,
     };
     append_voice_card(state, &bubble, &msg, true);
 }
@@ -2170,6 +2222,7 @@ pub(super) fn preview_body_ui(msg: &MessageInfo) -> String {
         "STICKER" => crate::i18n::t("preview_sticker"),
         "AUDIO" => crate::i18n::t("voice_message"),
         "FILE" => crate::i18n::t("preview_file"),
+        "LOCATION" => crate::i18n::t("location"),
         "FLEX" => {
             let t = msg.text.trim();
             if t.is_empty() {
@@ -2222,6 +2275,7 @@ pub(super) fn localize_preview(preview: &str) -> String {
         ("Voice message", "voice_message"),
         ("File", "preview_file"),
         ("Flex message", "preview_flex"),
+        ("Location", "location"),
         ("Message", "preview_message"),
         ("Tap to open", "tap_open"),
         ("Loading last message…", "loading_last"),

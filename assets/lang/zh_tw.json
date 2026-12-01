@@ -384,5 +384,7 @@
   "chat_hidden_toast": "已隱藏，有新訊息時會再出現",
   "menu_save_as": "另存新檔…",
   "menu_show_in_folder": "在資料夾中顯示",
-  "menu_copy_image": "複製圖片"
+  "menu_copy_image": "複製圖片",
+  "location": "位置資訊",
+  "location_open_map": "在 Google 地圖開啟"
 }

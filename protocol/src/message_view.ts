@@ -35,6 +35,7 @@ export function createMessageView(runtime: MessageViewRuntime) {
     if (ct === "STICKER") return L.sticker;
     if (ct === "AUDIO") return L.voice;
     if (ct === "FILE") return L.file;
+    if (ct === "LOCATION") return L.location;
     if (ct === "FLEX") return text || L.flex;
     if (!text) return ct !== "NONE" ? ct.toLowerCase() : L.message;
     return text.length > 64 ? `${text.slice(0, 63)}…` : text;
@@ -55,6 +56,7 @@ export function createMessageView(runtime: MessageViewRuntime) {
         message: "訊息",
         tap: "點一下開啟",
         empty: "沒有可顯示的訊息",
+        location: "位置資訊",
         unsentYou: "你已收回訊息",
         unsentBy: (name: string) => `${name}已收回訊息`,
       };
@@ -73,6 +75,7 @@ export function createMessageView(runtime: MessageViewRuntime) {
         message: "ข้อความ",
         tap: "แตะเพื่อเปิด",
         empty: "ไม่มีข้อความที่แสดงได้",
+        location: "ตำแหน่ง",
         unsentYou: "คุณยกเลิกข้อความแล้ว",
         unsentBy: (name: string) => `${name} ยกเลิกข้อความแล้ว`,
       }
@@ -88,6 +91,7 @@ export function createMessageView(runtime: MessageViewRuntime) {
         message: "Message",
         tap: "Tap to open",
         empty: "No messages to show",
+        location: "Location",
         unsentYou: "You unsent a message",
         unsentBy: (name: string) => `${name} unsent a message`,
       };

@@ -107,6 +107,19 @@ pub struct LinkPreviewInfo {
     pub failed: bool,
 }
 
+/// A shared location.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct LocationInfo {
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub address: String,
+    #[serde(default)]
+    pub latitude: f64,
+    #[serde(default)]
+    pub longitude: f64,
+}
+
 /// One person's reaction to a message (LINE's six standard ones).
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct Reaction {
@@ -200,6 +213,8 @@ pub struct MessageInfo {
     pub mentions: Vec<Mention>,
     #[serde(default)]
     pub reactions: Vec<Reaction>,
+    #[serde(default)]
+    pub location: Option<LocationInfo>,
 }
 
 #[derive(Debug, Clone)]

@@ -1129,6 +1129,7 @@ fn send_current(state: &AppState) {
                     reply_to: reply.as_ref().map(messages::reply_info_of),
                     mentions,
                     reactions: Vec::new(),
+                    location: None,
                 },
             );
             state.composer.set_text("");

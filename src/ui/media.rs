@@ -1175,6 +1175,7 @@ pub(super) fn send_local_image_file(state: &AppState, path: &std::path::Path) ->
                     reply_to: None,
                     mentions: Vec::new(),
                     reactions: Vec::new(),
+                    location: None,
                 },
             );
             show_upload_progress(state, 0.02, &crate::i18n::t("media_uploading"));

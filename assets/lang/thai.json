@@ -384,5 +384,7 @@
   "chat_hidden_toast": "ซ่อนแล้ว จะแสดงอีกครั้งเมื่อมีข้อความใหม่",
   "menu_save_as": "บันทึกเป็น…",
   "menu_show_in_folder": "แสดงในโฟลเดอร์",
-  "menu_copy_image": "คัดลอกรูปภาพ"
+  "menu_copy_image": "คัดลอกรูปภาพ",
+  "location": "ตำแหน่ง",
+  "location_open_map": "เปิดใน Google Maps"
 }
