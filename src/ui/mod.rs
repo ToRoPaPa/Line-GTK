@@ -590,6 +590,7 @@ fn wire_launcher_badge(state: &AppState) {
     state.window.connect_is_active_notify(move |w| {
         if w.is_active() {
             resend_launcher_badge(&s);
+            read_open_chat_if_seen(&s);
         }
     });
 }
@@ -1094,6 +1095,7 @@ fn wire_scroll_pin(state: &AppState) {
                 *s.stick_bottom.borrow_mut() = true;
                 *s.pending_new_below.borrow_mut() = 0;
                 update_jump_banner(&s);
+                read_open_chat_if_seen(&s);
             }
         } else if *s.stick_bottom.borrow() {
             // Scrollbar drag / key scroll away from bottom.

@@ -485,6 +485,32 @@ pub(super) fn mark_chat_read(state: &AppState, chat_mid: &str) {
     let _ = state.sidecar.mark_read(chat_mid, &last_id);
 }
 
+/// The open chat counts as read once it is really on screen: the window is
+/// active and the thread is at its latest message. Messages that arrived
+/// while the window was in the background, or while scrolled up, stayed
+/// unread until another chat was opened; this clears them as soon as the
+/// user comes back to the window or scrolls down.
+pub(super) fn read_open_chat_if_seen(state: &AppState) {
+    let Some(mid) = state.current_chat.borrow().clone() else {
+        return;
+    };
+    if !state.window.is_active() || !*state.stick_bottom.borrow() {
+        return;
+    }
+    let unread = state
+        .chats
+        .borrow()
+        .iter()
+        .find(|c| c.mid == mid)
+        .map(|c| c.unread)
+        .unwrap_or(0);
+    if unread <= 0 {
+        return;
+    }
+    mark_chat_read(state, &mid);
+    clear_unread_badge(state, &mid);
+}
+
 pub(super) fn clear_unread_badge(state: &AppState, chat_mid: &str) {
     if let Some(chat) = state
         .chats
