@@ -300,7 +300,7 @@ pub(super) fn jump_to_message(state: &AppState, message_id: &str) {
 /// still arrives from older clients, so it is shown and never picked.
 const REACTIONS: [(&str, &str); 6] = [
     ("NICE", "👍"),
-    ("AMAZING", "😮"),
+    ("AMAZING", "🥹"),
     ("LOVE", "😍"),
     ("FUN", "😆"),
     ("SAD", "😢"),
