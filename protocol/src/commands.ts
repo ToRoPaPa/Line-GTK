@@ -9,6 +9,7 @@ import { persistRefreshedTokens } from "./session.ts";
 import { join } from "@std/path";
 import { atomicWriteJson } from "./storage.ts";
 import { coerceI64 } from "./messages.ts";
+import { lineFetch } from "./line_fetch.ts";
 import { fetchMentionMembers, mentionMetadata } from "./mentions.ts";
 import type { CachePolicy } from "./cache_policy.ts";
 import type { MessageCache } from "./message_cache.ts";
@@ -212,7 +213,13 @@ export function createCommandService(runtime: CommandRuntime) {
         onReceiveQRUrl: (url) => emitEvent("qr", { url }),
         onPincodeRequest: (pin) => emitEvent("pin", { pin }),
       },
-      { device, version: LINE_VERSION, storage, legy: LINE_LEGY },
+      {
+        device,
+        version: LINE_VERSION,
+        storage,
+        legy: LINE_LEGY,
+        fetch: lineFetch,
+      },
     );
     runtime.setClient(client);
     await saveAuth(client.authToken, device);
@@ -265,6 +272,7 @@ export function createCommandService(runtime: CommandRuntime) {
       version: LINE_VERSION,
       storage,
       legy: LINE_LEGY,
+      fetch: lineFetch,
     });
     runtime.setClient(client);
     await saveAuth(client.authToken, device);

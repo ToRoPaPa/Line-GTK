@@ -22,6 +22,7 @@ import { createListener } from "./listener.ts";
 import { createMessageView } from "./message_view.ts";
 import { createRichText, type TextSegment } from "./rich_text.ts";
 import { MessageCache } from "./message_cache.ts";
+import { lineFetch, resetLineConnections } from "./line_fetch.ts";
 import { lineMentions } from "./mentions.ts";
 import { locationPayload } from "./locations.ts";
 import {
@@ -2313,6 +2314,8 @@ async function handle(req: Json) {
         break;
       }
       case "reconnect":
+        // Called after resume / network change: pooled connections are dead.
+        resetLineConnections();
         listener.reconnect();
         ok(id, {});
         break;
@@ -2616,6 +2619,7 @@ if (needsAndroidRelogin) {
           version: LINE_VERSION,
           storage,
           legy: LINE_LEGY,
+          fetch: lineFetch,
         }),
       (attempt, waitMs, error) => {
         console.error(

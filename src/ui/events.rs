@@ -594,6 +594,25 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
                     login::show_qr_stage(&state.login);
                     state.login.retry_btn.set_visible(true);
                 }
+                // A refresh that fails while something is already on screen
+                // (typically right after resume, before the network is back)
+                // keeps what is shown and stays quiet; the next reconnect or
+                // chat open tries again.
+                let kept = match pending.as_ref() {
+                    Some(Pending::ListChats) => !state.chats.borrow().is_empty(),
+                    Some(Pending::FetchMessages { chat_mid }) => {
+                        state.current_chat.borrow().as_deref() != Some(chat_mid.as_str())
+                            || !state.msg_rows.borrow().is_empty()
+                    }
+                    _ => false,
+                };
+                if kept {
+                    tracing::warn!(
+                        "background refresh failed, keeping current view: {}",
+                        error.as_deref().unwrap_or("")
+                    );
+                    return;
+                }
                 if matches!(pending, Some(Pending::ListChats)) {
                     set_side_state(
                         state,
