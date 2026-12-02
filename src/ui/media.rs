@@ -364,11 +364,6 @@ pub(super) fn open_media_viewer(
         .tooltip_text(crate::i18n::t("media_download"))
         .css_classes(["flat", "circular"])
         .build();
-    let close = gtk::Button::builder()
-        .icon_name("window-close-symbolic")
-        .tooltip_text(crate::i18n::t("media_close"))
-        .css_classes(["flat", "circular"])
-        .build();
     bar.append(&title);
 
     let body = gtk::Box::builder()
@@ -403,14 +398,22 @@ pub(super) fn open_media_viewer(
 
     bar.append(&open_ext);
     bar.append(&dl);
-    bar.append(&close);
     root.append(&bar);
     root.append(&body);
     win.set_child(Some(&root));
 
+    // Esc closes, like the window's own close button.
     {
+        let keys = gtk::EventControllerKey::new();
         let w = win.clone();
-        close.connect_clicked(move |_| w.close());
+        keys.connect_key_pressed(move |_, key, _, _| {
+            if key == gdk::Key::Escape {
+                w.close();
+                return glib::Propagation::Stop;
+            }
+            glib::Propagation::Proceed
+        });
+        win.add_controller(keys);
     }
     {
         let path = path.to_string();
@@ -633,6 +636,11 @@ pub(super) fn append_image_viewer(
     let active_stroke = Rc::new(RefCell::new(None::<Stroke>));
     let pan_origin = Rc::new(RefCell::new((0.0_f64, 0.0)));
 
+    let copy_btn = gtk::Button::builder()
+        .icon_name("edit-copy-symbolic")
+        .tooltip_text(crate::i18n::t("menu_copy_image"))
+        .css_classes(["flat", "circular"])
+        .build();
     let zoom_out = gtk::Button::builder()
         .icon_name("zoom-out-symbolic")
         .tooltip_text(crate::i18n::t("media_zoom_out"))
@@ -648,6 +656,8 @@ pub(super) fn append_image_viewer(
         .tooltip_text(crate::i18n::t("media_zoom_in"))
         .css_classes(["flat", "circular"])
         .build();
+    bar.append(&copy_btn);
+    bar.append(&gtk::Separator::new(gtk::Orientation::Vertical));
     bar.append(&zoom_out);
     bar.append(&zoom_reset);
     bar.append(&zoom_in);
@@ -904,6 +914,33 @@ pub(super) fn append_image_viewer(
             strokes.borrow_mut().clear();
             refresh();
             area.queue_draw();
+        });
+    }
+    {
+        // Copy the image as shown, drawings included, at full resolution.
+        let s = state.clone();
+        let pixbuf = pixbuf.clone();
+        let strokes = strokes.clone();
+        copy_btn.connect_clicked(move |b| {
+            let texture = if strokes.borrow().is_empty() {
+                Some(gdk::Texture::for_pixbuf(pixbuf.as_ref()))
+            } else {
+                let packed: Vec<_> = strokes
+                    .borrow()
+                    .iter()
+                    .map(|st| (st.color, st.width, st.points.clone()))
+                    .collect();
+                export_annotated_image(pixbuf.as_ref(), &packed, &s.data_dir)
+                    .ok()
+                    .and_then(|p| gdk::Texture::from_filename(p).ok())
+            };
+            match texture {
+                Some(texture) => {
+                    b.clipboard().set_texture(&texture);
+                    toast(&s, &crate::i18n::t("copied"));
+                }
+                None => toast(&s, &crate::i18n::t("media_unsupported_preview")),
+            }
         });
     }
     {
