@@ -7,9 +7,9 @@
 非官方的 Linux 原生 LINE 用戶端，介面使用 GTK4 / Libadwaita，通訊協定透過 [linejs](https://github.com/evex-dev/linejs)。
 LINE 官方 Chrome 擴充功能將於 2027-01-26 停止服務，之後 Linux 就沒有官方的使用方式了。這個 fork 的目標是讓它成為能日常使用的 Linux LINE 用戶端。
 
-![主畫面](./assets/761546283_1013837091419784_4898538377611644175_n.jpg)
+![主畫面](./assets/screenshot.png)
 
-<sub>截圖為原專案版本。</sub>
+<sub>個人資訊已模糊處理。</sub>
 
 ### 功能
 
@@ -181,7 +181,7 @@ See [Build and run](#build-and-run) below.
 Unofficial native LINE client for Linux. GTK4 / Libadwaita UI with a Deno protocol sidecar ([linejs](https://github.com/evex-dev/linejs)).
 
 
-![main](./assets/761546283_1013837091419784_4898538377611644175_n.jpg)
+![main](./assets/screenshot.png)
 
 ---
 
