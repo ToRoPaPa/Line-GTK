@@ -389,5 +389,7 @@
   "location_open_map": "在 Google 地圖開啟",
   "notif_reply": "回覆",
   "reply_failed": "無法傳送：{error}",
-  "send_uncertain": "網路逾時，訊息可能沒有送出。請先確認手機上有沒有這則訊息，再決定是否重傳。"
+  "send_uncertain": "網路逾時，訊息可能沒有送出。請先確認手機上有沒有這則訊息，再決定是否重傳。",
+  "unread_follow_filter": "工作列未讀數只計算篩選的分類",
+  "unread_follow_filter_subtitle": "例如只選「好友」和「群組」時，官方帳號的訊息不計入工作列圖示上的數字；篩選按鈕上仍會顯示各分類的未讀數"
 }

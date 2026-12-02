@@ -537,19 +537,14 @@ thread_local! {
 /// Desktop file id the taskbar maps our window (app id dev.linegtk.LineGtk) to.
 const LAUNCHER_APP_URI: &str = "application://dev.linegtk.LineGtk.desktop";
 
-/// Show the total unread count (muted chats excluded) on the taskbar icon via
-/// the Unity LauncherEntry D-Bus API, which KDE Plasma's task manager supports.
+/// Show the unread count (muted chats excluded; optionally only the chats the
+/// list filter shows) on the taskbar icon via the Unity LauncherEntry D-Bus
+/// API, which KDE Plasma's task manager supports.
 fn sync_launcher_badge(state: &AppState) {
     use gtk::gio;
     use gtk::glib::prelude::*;
 
-    let total: i64 = state
-        .chats
-        .borrow()
-        .iter()
-        .filter(|c| !c.muted)
-        .map(|c| c.unread.max(0))
-        .sum();
+    let total = chat_organize::badge_unread(state);
     if LAST_BADGE.with(|last| last.replace(total)) == total {
         return;
     }
@@ -601,6 +596,7 @@ fn wire_launcher_badge(state: &AppState) {
 
 fn refresh_tray_menu(state: &AppState) {
     sync_launcher_badge(state);
+    chat_organize::refresh_filter_counts(state);
     let tray = state.tray.borrow();
     let Some(ctl) = tray.as_ref() else {
         return;
@@ -1555,6 +1551,10 @@ fn wire_actions(state: &AppState) {
                         );
                     }
                 })
+            },
+            on_unread_settings: {
+                let s2 = s.clone();
+                Rc::new(move || refresh_tray_menu(&s2))
             },
             on_tray_settings: {
                 let s2 = s.clone();

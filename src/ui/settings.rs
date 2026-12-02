@@ -18,6 +18,8 @@ pub struct SettingsDeps {
     pub on_animations: Rc<dyn Fn(bool)>,
     pub on_experimental_calls: Rc<dyn Fn(bool)>,
     pub on_tray_settings: Rc<dyn Fn()>,
+    /// The unread total's rules changed: update the taskbar badge.
+    pub on_unread_settings: Rc<dyn Fn()>,
     pub on_discord_rpc: Rc<dyn Fn()>,
     pub toast: Rc<dyn Fn(&str)>,
 }
@@ -441,6 +443,23 @@ pub fn open_settings(parent: &impl IsA<gtk::Window>, deps: SettingsDeps) {
         });
     }
     chat_grp.add(&mark_row);
+
+    let follow_row = libadwaita::SwitchRow::builder()
+        .title(i18n::t("unread_follow_filter"))
+        .subtitle(i18n::t("unread_follow_filter_subtitle"))
+        .active(deps.config.borrow().unread_follow_filter)
+        .build();
+    {
+        let cfg = deps.config.clone();
+        let data_dir = deps.data_dir.clone();
+        let refresh = deps.on_unread_settings.clone();
+        follow_row.connect_active_notify(move |row| {
+            cfg.borrow_mut().unread_follow_filter = row.is_active();
+            cfg.borrow().save(&data_dir);
+            refresh();
+        });
+    }
+    chat_grp.add(&follow_row);
 
     let link_row = libadwaita::SwitchRow::builder()
         .title(i18n::t("link_previews"))

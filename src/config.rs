@@ -68,6 +68,8 @@ pub struct AppConfig {
     pub pinned_chats: Vec<String>,
     /// Chats hidden from the list until their next message, by mid.
     pub hidden_chats: Vec<String>,
+    /// Count only the chats the list filter shows on the taskbar badge.
+    pub unread_follow_filter: bool,
     /// Chat list categories shown, comma-separated (friends,groups,official);
     /// "all" or empty shows every chat.
     pub chat_filter: String,
@@ -108,6 +110,7 @@ impl Default for AppConfig {
             download_dir_video: String::new(),
             download_dir_audio: String::new(),
             download_dir_file: String::new(),
+            unread_follow_filter: false,
             pinned_chats: Vec::new(),
             hidden_chats: Vec::new(),
             chat_filter: "all".into(),

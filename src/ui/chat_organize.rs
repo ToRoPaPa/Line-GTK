@@ -48,6 +48,56 @@ fn selected_categories(filter: &str) -> Vec<&str> {
         .collect()
 }
 
+thread_local! {
+    /// The filter buttons, to show each category's unread count on them.
+    static FILTER_BUTTONS: RefCell<Vec<(&'static str, gtk::ToggleButton)>> =
+        const { RefCell::new(Vec::new()) };
+}
+
+/// The taskbar badge's count: unread messages in every chat, or with
+/// "count only the filter" on, in the chats the filter shows. Muted chats
+/// never count.
+pub(super) fn badge_unread(state: &AppState) -> i64 {
+    let filter = if state.config.borrow().unread_follow_filter {
+        state.config.borrow().chat_filter.clone()
+    } else {
+        "all".into()
+    };
+    state
+        .chats
+        .borrow()
+        .iter()
+        .filter(|c| !c.muted && category_matches(&filter, c))
+        .map(|c| c.unread.max(0))
+        .sum()
+}
+
+/// Put each category's unread count on its button ("好友 2"), so a filter
+/// that hides a category does not hide its new messages.
+pub(super) fn refresh_filter_counts(state: &AppState) {
+    let chats = state.chats.borrow();
+    FILTER_BUTTONS.with(|buttons| {
+        for (key, button) in buttons.borrow().iter() {
+            let label_key = FILTERS
+                .iter()
+                .find(|(k, _)| k == key)
+                .map(|(_, l)| *l)
+                .unwrap_or("chat_filter_all");
+            let name = crate::i18n::t(label_key);
+            let n: i64 = if *key == "all" {
+                0
+            } else {
+                chats
+                    .iter()
+                    .filter(|c| !c.muted && category_matches(key, c))
+                    .map(|c| c.unread.max(0))
+                    .sum()
+            };
+            button.set_label(&if n > 0 { format!("{name} {n}") } else { name });
+        }
+    });
+}
+
 fn category_matches(filter: &str, chat: &ChatInfo) -> bool {
     let selected = selected_categories(filter);
     selected.is_empty()
@@ -255,8 +305,12 @@ pub(super) fn wire(state: &AppState) {
                 cfg.save(&s.data_dir);
             }
             refilter(&s);
+            // The taskbar badge counts what the filter shows.
+            refresh_tray_menu(&s);
         });
     }
+    FILTER_BUTTONS.with(|b| *b.borrow_mut() = buttons.iter().cloned().collect());
+    refresh_filter_counts(state);
     if let Some(sidebar) = state.search_entry.parent().and_downcast::<gtk::Box>() {
         sidebar.insert_child_after(&bar, Some(&state.search_entry));
         state

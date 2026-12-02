@@ -389,5 +389,7 @@
   "location_open_map": "Open in Google Maps",
   "notif_reply": "Reply",
   "reply_failed": "Couldn't send: {error}",
-  "send_uncertain": "The network timed out and the message may not have been sent. Check on your phone before sending it again."
+  "send_uncertain": "The network timed out and the message may not have been sent. Check on your phone before sending it again.",
+  "unread_follow_filter": "Taskbar unread count follows the chat filter",
+  "unread_follow_filter_subtitle": "With only Friends and Groups selected, official accounts don't count toward the taskbar badge; the filter buttons still show each category's unread count"
 }
