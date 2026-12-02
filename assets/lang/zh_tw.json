@@ -391,5 +391,10 @@
   "reply_failed": "無法傳送：{error}",
   "send_uncertain": "網路逾時，訊息可能沒有送出。請先確認手機上有沒有這則訊息，再決定是否重傳。",
   "unread_follow_filter": "工作列未讀數只計算篩選的分類",
-  "unread_follow_filter_subtitle": "例如只選「好友」和「群組」時，官方帳號的訊息不計入工作列圖示上的數字；篩選按鈕上仍會顯示各分類的未讀數"
+  "unread_follow_filter_subtitle": "例如只選「好友」和「群組」時，官方帳號的訊息不計入工作列圖示上的數字；篩選按鈕上仍會顯示各分類的未讀數",
+  "user_profile_view": "查看個人資料",
+  "user_profile_loading": "讀取中…",
+  "user_profile_send_message": "傳送訊息",
+  "user_profile_original_name": "原名稱：{name}",
+  "user_profile_unavailable": "無法取得個人資料"
 }

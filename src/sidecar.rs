@@ -297,6 +297,10 @@ impl Sidecar {
         )
     }
 
+    pub fn user_profile(&self, mid: &str) -> Result<u64> {
+        self.request("user_profile", Some(json!({ "mid": mid })))
+    }
+
     pub fn mention_members(&self, chat_mid: &str) -> Result<u64> {
         self.request("mention_members", Some(json!({ "chatMid": chat_mid })))
     }

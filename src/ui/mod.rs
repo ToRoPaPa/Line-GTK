@@ -15,6 +15,7 @@ mod message_search;
 mod messages;
 mod notification_reply;
 mod notifications;
+mod profile_card;
 mod settings;
 mod shell;
 mod state;
@@ -275,6 +276,7 @@ fn build_ui(app: &Application, repo_root: PathBuf, data_dir: PathBuf) -> Result<
     search_btn.set_tooltip_text(Some(&crate::i18n::t("search_in_chat")));
     message_search::wire(&state, &search_btn);
     chat_organize::wire(&state);
+    profile_card::wire(&state);
     wire_composer_narrow(&state);
     wire_actions(&state);
     wire_scroll_pin(&state);

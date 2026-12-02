@@ -653,6 +653,10 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
                     notification_reply::show_error(state, chat_mid, err);
                     return;
                 }
+                if let Some(Pending::UserProfile { mid }) = pending.as_ref() {
+                    profile_card::failed(mid);
+                    return;
+                }
                 if matches!(pending, Some(Pending::React)) {
                     let err = error.as_deref().unwrap_or("request failed");
                     toast(
@@ -743,6 +747,7 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
                 Some(Pending::Unsend) => {}
                 // The sidecar follows up with a reaction event.
                 Some(Pending::React) => {}
+                Some(Pending::UserProfile { mid }) => profile_card::fill(&mid, &result),
                 Some(Pending::NotificationReply { chat_mid }) => {
                     notification_reply::sent(state, &chat_mid);
                 }

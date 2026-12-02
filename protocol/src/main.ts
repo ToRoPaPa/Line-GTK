@@ -1935,6 +1935,64 @@ async function upsertChatFromMessage(message: Json) {
 const MID_RE = /^[ucr][0-9a-f]{32}$/;
 
 /**
+ * Profile card data for one user: name (and the original name when we set a
+ * nickname), status message and avatar. One request per user per 10 min.
+ * Based on WindyWin/Line-GTK's user profiles (TangerineNightmare/line-gtk-super).
+ */
+const profileCache = new Map<string, { at: number; profile: Json }>();
+async function userProfile(id: number | string | null, mid: string) {
+  if (!client) {
+    fail(id, "not_logged_in");
+    return;
+  }
+  if (!/^u[0-9a-f]{32}$/.test(mid)) {
+    fail(id, "invalid_user");
+    return;
+  }
+  const hit = profileCache.get(mid);
+  if (hit && Date.now() - hit.at < 10 * 60_000) {
+    ok(id, hit.profile);
+    return;
+  }
+  try {
+    const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+    let profile: Json;
+    if (mid === myMid()) {
+      const me = await client.getMyProfile();
+      const raw = me as unknown as Record<string, unknown>;
+      profile = {
+        mid,
+        name: text(raw.displayName) || mid,
+        originalName: "",
+        statusMessage: text(raw.statusMessage),
+        picturePath: picturePathOf(raw),
+        self: true,
+      };
+    } else {
+      const c = await client.base.talk.getContact({ mid });
+      const nickname = text(c.displayNameOverridden);
+      profile = {
+        mid,
+        name: nickname || text(c.displayName) || mid,
+        originalName: nickname ? text(c.displayName) : "",
+        statusMessage: text(c.statusMessage),
+        picturePath: c.picturePath ?? null,
+        self: false,
+      };
+    }
+    let avatarPath: string | null = null;
+    try {
+      avatarPath = await avatarPathFor(mid, profile.picturePath as string);
+    } catch { /* no avatar */ }
+    profile = { ...profile, avatarPath };
+    profileCache.set(mid, { at: Date.now(), profile });
+    ok(id, profile);
+  } catch (e) {
+    fail(id, e instanceof Error ? e.message : String(e));
+  }
+}
+
+/**
  * A message was unsent: DESTROY_MESSAGE when we unsent it (from any of our
  * devices), NOTIFIED_DESTROY_MESSAGE when someone else did. LINE puts the
  * chat and the message id in the op params; the order is not documented,
@@ -2242,6 +2300,9 @@ async function handle(req: Json) {
         }
         break;
       }
+      case "user_profile":
+        await userProfile(id, String(params.mid ?? ""));
+        break;
       case "mention_members":
         await commands.mentionMembers(id, String(params.chatMid ?? ""));
         break;

@@ -391,5 +391,10 @@
   "reply_failed": "Couldn't send: {error}",
   "send_uncertain": "The network timed out and the message may not have been sent. Check on your phone before sending it again.",
   "unread_follow_filter": "Taskbar unread count follows the chat filter",
-  "unread_follow_filter_subtitle": "With only Friends and Groups selected, official accounts don't count toward the taskbar badge; the filter buttons still show each category's unread count"
+  "unread_follow_filter_subtitle": "With only Friends and Groups selected, official accounts don't count toward the taskbar badge; the filter buttons still show each category's unread count",
+  "user_profile_view": "View profile",
+  "user_profile_loading": "Loading…",
+  "user_profile_send_message": "Send message",
+  "user_profile_original_name": "Original name: {name}",
+  "user_profile_unavailable": "Couldn't load the profile"
 }

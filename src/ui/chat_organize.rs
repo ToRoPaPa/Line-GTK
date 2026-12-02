@@ -355,6 +355,14 @@ fn show_chat_menu(state: &AppState, chat: &ChatInfo, x: f64, y: f64) {
         items.append(&button);
         button
     };
+    if chat.mid.starts_with('u') {
+        let profile = entry(crate::i18n::t("user_profile_view"));
+        let (s, p, c) = (state.clone(), popover.clone(), chat.clone());
+        profile.connect_clicked(move |_| {
+            p.popdown();
+            profile_card::open(&s, &c.mid, &c.name);
+        });
+    }
     let pin_label = if is_pinned(state, &chat.mid) {
         crate::i18n::t("chat_unpin")
     } else {

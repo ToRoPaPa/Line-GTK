@@ -198,6 +198,9 @@ pub(super) enum Pending {
     },
     ListStickers,
     Unsend,
+    UserProfile {
+        mid: String,
+    },
     NotificationReply {
         chat_mid: String,
     },

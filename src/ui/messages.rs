@@ -1007,6 +1007,7 @@ pub(super) fn append_message(state: &AppState, msg: &MessageInfo, live: bool) {
                 {
                     avatar.set_custom_image(Some(&texture));
                 }
+                profile_card::link(state, &avatar, &msg.from, &name);
                 outer.append(&avatar);
             } else {
                 outer.append(&gtk::Box::builder().width_request(AVATAR_PX).build());
@@ -1016,15 +1017,16 @@ pub(super) fn append_message(state: &AppState, msg: &MessageInfo, live: bool) {
                 .spacing(2)
                 .build();
             if first_of_run {
-                col.append(
-                    &gtk::Label::builder()
-                        .label(&name)
-                        .xalign(0.0)
-                        .ellipsize(gtk::pango::EllipsizeMode::End)
-                        .max_width_chars(30)
-                        .css_classes(["line-sender-name"])
-                        .build(),
-                );
+                let sender = gtk::Label::builder()
+                    .label(&name)
+                    .xalign(0.0)
+                    .halign(gtk::Align::Start)
+                    .ellipsize(gtk::pango::EllipsizeMode::End)
+                    .max_width_chars(30)
+                    .css_classes(["line-sender-name"])
+                    .build();
+                profile_card::link(state, &sender, &msg.from, &name);
+                col.append(&sender);
             }
             let line = gtk::Box::builder()
                 .orientation(gtk::Orientation::Horizontal)
