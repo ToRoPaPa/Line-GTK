@@ -281,6 +281,7 @@ fn build_ui(app: &Application, repo_root: PathBuf, data_dir: PathBuf) -> Result<
     wire_notification_actions(&state);
     wire_reconnect_triggers(&state);
     sync_tray(&state);
+    wire_launcher_badge(&state);
     apply_close_behavior(&state);
     sync_discord_rpc(&state);
     {
@@ -575,6 +576,27 @@ fn sync_launcher_badge(state: &AppState) {
     ) {
         tracing::warn!("launcher badge update failed: {e}");
     }
+}
+
+/// Send the badge again even if the count did not change. The task manager
+/// drops an update that arrives before our window's task exists (right after
+/// start) and forgets every count when Plasma restarts.
+fn resend_launcher_badge(state: &AppState) {
+    LAST_BADGE.with(|last| last.set(-1));
+    sync_launcher_badge(state);
+}
+
+fn wire_launcher_badge(state: &AppState) {
+    for secs in [2, 8] {
+        let s = state.clone();
+        glib::timeout_add_seconds_local_once(secs, move || resend_launcher_badge(&s));
+    }
+    let s = state.clone();
+    state.window.connect_is_active_notify(move |w| {
+        if w.is_active() {
+            resend_launcher_badge(&s);
+        }
+    });
 }
 
 fn refresh_tray_menu(state: &AppState) {
