@@ -88,6 +88,25 @@ pub(super) fn open(state: &AppState, mid: &str, name: &str) {
         OPEN.with(|c| c.borrow_mut().take());
     });
     dialog.present(Some(&state.window));
+    // A selectable label that gets the initial focus has all its text
+    // selected; start on the button (or nowhere, on our own card) instead.
+    {
+        let (d, m, labels) = (
+            dialog.clone(),
+            message.clone(),
+            [name_label.clone(), status.clone()],
+        );
+        glib::idle_add_local_once(move || {
+            if m.is_visible() {
+                m.grab_focus();
+            } else {
+                d.set_focus(None::<&gtk::Widget>);
+            }
+            for label in labels {
+                label.select_region(0, 0);
+            }
+        });
+    }
 
     OPEN.with(|c| {
         *c.borrow_mut() = Some(Card {
