@@ -112,8 +112,8 @@ flatpak run dev.linegtk.LineGtk
 ## Build and run
 
 ```bash
-git clone https://github.com/ToRoPaPa/Line-GTK.git
-cd Line-GTK
+git clone https://github.com/ToRoPaPa/Line-GTK-TW.git
+cd Line-GTK-TW
 cargo build --release
 ./target/release/line-gtk
 ```
