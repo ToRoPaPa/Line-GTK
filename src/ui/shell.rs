@@ -992,13 +992,14 @@ pub fn load_css() {
         .line-reply-quote-name { font-size: 0.82em; font-weight: bold; opacity: 0.8; }
         .line-reply-quote-text { font-size: 0.86em; opacity: 0.75; }
         .line-chat-filter button { padding: 2px 10px; min-height: 0; font-size: 0.9em; }
-        .line-reactions { margin-top: 4px; }
+        .line-reactions { margin-top: 2px; }
         .line-reaction-chip {
             min-height: 0;
-            padding: 0 6px;
+            min-width: 0;
+            padding: 1px 6px;
             border-radius: 999px;
             background: alpha(@borders, 0.35);
-            font-size: 0.85em;
+            font-size: 1.05em;
         }
         .line-reaction-mine { background: alpha(#06c755, 0.35); }
         .line-reaction-pick { font-size: 1.2em; padding: 2px 4px; }

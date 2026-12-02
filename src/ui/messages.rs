@@ -295,15 +295,18 @@ pub(super) fn jump_to_message(state: &AppState, message_id: &str) {
     }
 }
 
-/// LINE's six standard reactions, in the apps' order.
+/// LINE's standard reactions in the order the apps' picker shows them, with
+/// the closest emoji to each face. OMG is no longer offered by the apps but
+/// still arrives from older clients, so it is shown and never picked.
 const REACTIONS: [(&str, &str); 6] = [
     ("NICE", "👍"),
-    ("LOVE", "❤️"),
-    ("FUN", "😆"),
     ("AMAZING", "😮"),
+    ("LOVE", "😍"),
+    ("FUN", "😆"),
     ("SAD", "😢"),
     ("OMG", "😱"),
 ];
+const PICKER_REACTIONS: usize = 5;
 
 fn my_reaction(state: &AppState, message_id: &str) -> Option<String> {
     let me = state.self_mid.borrow().clone()?;
@@ -353,8 +356,14 @@ fn render_reactions(state: &AppState, message_id: &str) {
                 }
             })
             .collect();
+        // One reaction shows just the face, as in the LINE apps.
+        let label = if who.len() > 1 {
+            format!("{emoji} {}", who.len())
+        } else {
+            emoji.to_string()
+        };
         let chip = gtk::Button::builder()
-            .label(format!("{emoji} {}", who.len()))
+            .label(label)
             .tooltip_text(names.join("、"))
             .css_classes(["flat", "line-reaction-chip"])
             .build();
@@ -574,7 +583,7 @@ fn show_message_menu(state: &AppState, widget: &gtk::Box, msg: &MessageInfo, x: 
     if can_react {
         let row = gtk::Box::builder().spacing(2).build();
         let mine = my_reaction(state, &msg.id);
-        for (kind, emoji) in REACTIONS {
+        for (kind, emoji) in REACTIONS.into_iter().take(PICKER_REACTIONS) {
             let button = gtk::Button::builder()
                 .label(emoji)
                 .css_classes(["flat", "line-reaction-pick"])
@@ -1037,8 +1046,14 @@ pub(super) fn append_message(state: &AppState, msg: &MessageInfo, live: bool) {
         Some(msg.from.clone())
     };
 
-    row.set_child(Some(&outer));
+    // Reactions sit under the bubble, outside it, like the LINE apps.
+    let wrap = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .build();
+    wrap.append(&outer);
+    row.set_child(Some(&wrap));
     if !is_pending && msg.id.chars().all(|c| c.is_ascii_digit()) && !msg.id.is_empty() {
+        let in_group = is_group_mid(&state.current_chat.borrow().clone().unwrap_or_default());
         let slot = gtk::Box::builder()
             .spacing(4)
             .halign(if msg.mine {
@@ -1046,10 +1061,12 @@ pub(super) fn append_message(state: &AppState, msg: &MessageInfo, live: bool) {
             } else {
                 gtk::Align::Start
             })
+            // Line up with the bubble: past the avatar column in groups.
+            .margin_start(if !msg.mine && in_group { 42 } else { 0 })
             .css_classes(["line-reactions"])
             .visible(false)
             .build();
-        bubble.append(&slot);
+        wrap.append(&slot);
         state
             .reaction_slots
             .borrow_mut()
