@@ -1,27 +1,31 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="line-gtk">
-  <!-- Transparent pad; bubble matches classic LINE silhouette, text says gtk -->
-  <path fill="#06C755" d="
-    M96 72
-    h320
-    c39.765 0 72 32.235 72 72
-    v176
-    c0 39.765-32.235 72-72 72
-    H248
-    l-72 88
-    v-88
-    H96
-    c-39.765 0-72-32.235-72-72
-    V144
-    c0-39.765 32.235-72 72-72
-    z"/>
-  <text
-    x="256"
-    y="268"
-    text-anchor="middle"
-    dominant-baseline="middle"
-    font-family="Arial Black, Arial, Helvetica, sans-serif"
-    font-size="148"
-    font-weight="900"
-    letter-spacing="2"
-    fill="#ffffff">gtk</text>
+<!-- Line-GTK-TW app icon: a penguin in a chat bubble. Original artwork for this project. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <circle cx="128" cy="128" r="120" fill="#1DBF4C"/>
+  <!-- speech bubble -->
+  <ellipse cx="129" cy="121" rx="79" ry="71" fill="#fff"/>
+  <path d="M84 168L74 208L112 186Z" fill="#fff"/>
+  <!-- head -->
+  <path fill="#1F1F1F" d="M120 74C122 66 130 62 138 63C134 67 133 71 135 74C140 70 147 69 152 72C146 73 143 76 142 79C166 86 186 106 186 128C186 157 160 178 128 178C96 178 70 157 70 128C70 101 93 79 120 74Z"/>
+  <!-- face -->
+  <path fill="#fff" d="M128 121C121 108 104 101 91 108C78 115 75 135 82 150C90 164 108 169 128 169C148 169 166 164 174 150C181 135 178 115 165 108C152 101 135 108 128 121Z"/>
+  <!-- eyes -->
+  <circle cx="103" cy="131" r="12.5" fill="#1F1F1F"/>
+  <circle cx="153" cy="131" r="12.5" fill="#1F1F1F"/>
+  <circle cx="106" cy="126" r="4.6" fill="#fff"/>
+  <circle cx="156" cy="126" r="4.6" fill="#fff"/>
+  <path fill="#fff" d="M98 134l1.2 3.3 3.3 1.2-3.3 1.2-1.2 3.3-1.2-3.3-3.3-1.2 3.3-1.2z"/>
+  <path fill="#fff" d="M158 134l1.2 3.3 3.3 1.2-3.3 1.2-1.2 3.3-1.2-3.3-3.3-1.2 3.3-1.2z"/>
+  <!-- cheeks -->
+  <ellipse cx="86" cy="147" rx="9.5" ry="6.5" fill="#F7A1A1"/>
+  <ellipse cx="170" cy="147" rx="9.5" ry="6.5" fill="#F7A1A1"/>
+  <!-- beak and open mouth -->
+  <path fill="#A8231C" stroke="#F5B800" stroke-width="3" stroke-linejoin="round" d="M117 138C119 152 124 158 128 158C132 158 137 152 139 138Z"/>
+  <ellipse cx="128" cy="152" rx="6.5" ry="4" fill="#FF7070"/>
+  <ellipse cx="128" cy="137" rx="13" ry="5.5" fill="#F5B800"/>
+  <!-- sparkle lines -->
+  <g stroke="#F5B800" stroke-width="6" stroke-linecap="round">
+    <path d="M161 68l-4 10"/>
+    <path d="M174 76l-8 9"/>
+    <path d="M183 89l-10 4"/>
+  </g>
 </svg>
