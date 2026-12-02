@@ -388,5 +388,6 @@
   "location": "ตำแหน่ง",
   "location_open_map": "เปิดใน Google Maps",
   "notif_reply": "ตอบกลับ",
-  "reply_failed": "ส่งไม่สำเร็จ: {error}"
+  "reply_failed": "ส่งไม่สำเร็จ: {error}",
+  "send_uncertain": "เครือข่ายหมดเวลา ข้อความอาจยังไม่ถูกส่ง โปรดตรวจสอบในโทรศัพท์ก่อนส่งอีกครั้ง"
 }

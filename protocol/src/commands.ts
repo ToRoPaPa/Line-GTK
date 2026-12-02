@@ -9,7 +9,7 @@ import { persistRefreshedTokens } from "./session.ts";
 import { join } from "@std/path";
 import { atomicWriteJson } from "./storage.ts";
 import { coerceI64 } from "./messages.ts";
-import { lineFetch } from "./line_fetch.ts";
+import { isConnectionFailure, lineFetch } from "./line_fetch.ts";
 import { fetchMentionMembers, mentionMetadata } from "./mentions.ts";
 import type { CachePolicy } from "./cache_policy.ts";
 import type { MessageCache } from "./message_cache.ts";
@@ -834,6 +834,13 @@ export function createCommandService(runtime: CommandRuntime) {
       // No usable group key: never fall back to plaintext; the UI explains.
       if (why.includes("E2EE_GROUP_KEY_MISSING")) {
         fail(id, why.trim());
+        return;
+      }
+      // Timed out or the connection broke: the message may or may not have
+      // reached LINE, so sending again (let alone in plaintext) could post it
+      // twice. Let the user check and resend.
+      if (isConnectionFailure(e1)) {
+        fail(id, `SEND_UNCERTAIN: ${why.trim()}`);
         return;
       }
       if (e2eeFirst && !/Not support E2EE/i.test(why)) {

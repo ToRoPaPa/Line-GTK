@@ -675,6 +675,8 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
                     toast(state, &crate::i18n::t("sticker_not_owned"));
                 } else if err.contains("E2EE_GROUP_KEY_MISSING") {
                     toast(state, &crate::i18n::t("e2ee_group_key_missing"));
+                } else if err.contains("SEND_UNCERTAIN") {
+                    toast(state, &crate::i18n::t("send_uncertain"));
                 } else {
                     toast(state, err);
                 }

@@ -388,5 +388,6 @@
   "location": "Location",
   "location_open_map": "Open in Google Maps",
   "notif_reply": "Reply",
-  "reply_failed": "Couldn't send: {error}"
+  "reply_failed": "Couldn't send: {error}",
+  "send_uncertain": "The network timed out and the message may not have been sent. Check on your phone before sending it again."
 }

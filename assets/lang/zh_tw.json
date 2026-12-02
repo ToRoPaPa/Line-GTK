@@ -388,5 +388,6 @@
   "location": "位置資訊",
   "location_open_map": "在 Google 地圖開啟",
   "notif_reply": "回覆",
-  "reply_failed": "無法傳送：{error}"
+  "reply_failed": "無法傳送：{error}",
+  "send_uncertain": "網路逾時，訊息可能沒有送出。請先確認手機上有沒有這則訊息，再決定是否重傳。"
 }
