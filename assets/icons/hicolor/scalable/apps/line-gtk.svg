@@ -1,9 +1,9 @@
 <!-- Line-GTK-TW app icon: a penguin in a chat bubble. Original artwork for this project. -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
-  <circle cx="128" cy="128" r="120" fill="#1DBF4C"/>
-  <!-- speech bubble -->
-  <ellipse cx="129" cy="121" rx="79" ry="71" fill="#fff"/>
-  <path d="M84 168L74 208L112 186Z" fill="#fff"/>
+  <circle cx="132" cy="124" r="116" fill="#1DBF4C"/>
+  <path d="M44 186L14 246L92 222Z" fill="#1DBF4C"/>
+  <g transform="translate(4 -4)">
+  <g transform="translate(128 140) scale(1.5) translate(-128 -120)">
   <!-- head -->
   <path fill="#1F1F1F" d="M120 74C122 66 130 62 138 63C134 67 133 71 135 74C140 70 147 69 152 72C146 73 143 76 142 79C166 86 186 106 186 128C186 157 160 178 128 178C96 178 70 157 70 128C70 101 93 79 120 74Z"/>
   <!-- face -->
@@ -22,10 +22,11 @@
   <path fill="#A8231C" stroke="#F5B800" stroke-width="3" stroke-linejoin="round" d="M117 138C119 152 124 158 128 158C132 158 137 152 139 138Z"/>
   <ellipse cx="128" cy="152" rx="6.5" ry="4" fill="#FF7070"/>
   <ellipse cx="128" cy="137" rx="13" ry="5.5" fill="#F5B800"/>
-  <!-- sparkle lines -->
-  <g stroke="#F5B800" stroke-width="6" stroke-linecap="round">
-    <path d="M161 68l-4 10"/>
-    <path d="M174 76l-8 9"/>
-    <path d="M183 89l-10 4"/>
+  </g>
+  <g stroke="#F5B800" stroke-width="7" stroke-linecap="round">
+    <path d="M190 34l-5 12"/>
+    <path d="M206 46l-10 10"/>
+    <path d="M216 63l-12 5"/>
+  </g>
   </g>
 </svg>
