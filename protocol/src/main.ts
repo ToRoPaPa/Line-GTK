@@ -510,7 +510,7 @@ function patchE2eeGuards() {
       mid: string,
       keyId?: string | number,
     ) => Promise<unknown>;
-    tryRegisterE2EEGroupKey: (chatMid: string) => Promise<never>;
+    tryRegisterE2EEGroupKey: (chatMid: string) => Promise<unknown>;
   };
   const talk = client.base.talk as unknown as {
     getE2EEPublicKey: (
@@ -521,21 +521,17 @@ function patchE2eeGuards() {
     ) => Promise<Record<string, unknown>>;
   };
 
-  // Never create group keys from this client. Before linejs 3.6.13
-  // (linejs#301) such keys were unclamped and unreadable to every LINE app.
-  // Upstream fixed the key format, but registering a key still changes the
-  // whole group's encryption state, and the LINE app makes one by itself as
-  // soon as someone sends from it, so there is no need to take that risk.
-  e2ee.tryRegisterE2EEGroupKey = (chatMid: string) => {
+  // When a group has no current shared key (LINE drops it when the
+  // membership changes) the first sender makes one, as the LINE apps do.
+  // linejs 3.6.13 makes it clamped, so the apps read it (linejs#301 was
+  // about unclamped keys). Two requests: members' keys, then register.
+  const origRegister = e2ee.tryRegisterE2EEGroupKey.bind(e2ee);
+  e2ee.tryRegisterE2EEGroupKey = async (chatMid: string) => {
     console.error(
-      "[e2ee] refused to register a group key for",
+      "[e2ee] registering a new group key for",
       chatMid.slice(0, 8),
     );
-    return Promise.reject(
-      new Error(
-        "E2EE_GROUP_KEY_MISSING: this group has no usable encryption key yet; send one message from the LINE app first",
-      ),
-    );
+    return await origRegister(chatMid);
   };
 
   // linejs only asks for a contact's *current* public key, so anything
