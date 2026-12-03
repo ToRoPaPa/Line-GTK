@@ -308,6 +308,31 @@ pub(super) fn wire_media_open_click(
     wire_media_open_click_widget(state, pic.upcast_ref::<gtk::Widget>(), msg);
 }
 
+/// Window size that fits the image: its own size when it fits, otherwise
+/// scaled down to 85% of the screen. Wide enough for the toolbar.
+fn image_window_size(state: &AppState, path: &str) -> (i32, i32) {
+    const TOOLBAR_H: f64 = 64.0;
+    const MIN_W: f64 = 780.0;
+    const MIN_H: f64 = 360.0;
+    let Some((iw, ih)) = crate::sticker_anim::safe_image_info(path) else {
+        return (1080, 760);
+    };
+    let (screen_w, screen_h) = state
+        .window
+        .surface()
+        .and_then(|surface| surface.display().monitor_at_surface(&surface))
+        .map(|m| {
+            let g = m.geometry();
+            (g.width() as f64, g.height() as f64)
+        })
+        .unwrap_or((1920.0, 1080.0));
+    let (max_w, max_h) = (screen_w * 0.85, screen_h * 0.85 - TOOLBAR_H);
+    let scale = (max_w / iw as f64).min(max_h / ih as f64).min(1.0);
+    let w = (iw as f64 * scale).max(MIN_W);
+    let h = (ih as f64 * scale + TOOLBAR_H).max(MIN_H);
+    (w.round() as i32, h.round() as i32)
+}
+
 pub(super) fn open_media_viewer(
     state: &AppState,
     path: &str,
@@ -317,7 +342,7 @@ pub(super) fn open_media_viewer(
     let kind = viewer_kind_for(content_type, path, suggest_name);
     let (def_w, def_h) = match kind {
         ViewerKind::Video => (1100, 720),
-        ViewerKind::Image => (1080, 760),
+        ViewerKind::Image => image_window_size(state, path),
         ViewerKind::Pdf | ViewerKind::Text => (920, 700),
         _ => (720, 480),
     };
@@ -760,7 +785,18 @@ pub(super) fn append_image_viewer(
                 if let Some(dest) = slot.as_ref() {
                     // Transparent edges so the themed DrawingArea background shows through.
                     dest.fill(0);
-                    pixbuf.scale(dest, 0, 0, width, height, ox, oy, z, z, interp);
+                    // Scale only into the rectangle the image covers. Asked
+                    // to fill the whole area, gdk-pixbuf repeats the edge
+                    // pixels outward, which showed as streaks beside the image.
+                    let iw = pixbuf.width() as f64 * z;
+                    let ih = pixbuf.height() as f64 * z;
+                    let x0 = ox.max(0.0).floor() as i32;
+                    let y0 = oy.max(0.0).floor() as i32;
+                    let x1 = ((ox + iw).min(width as f64)).ceil() as i32;
+                    let y1 = ((oy + ih).min(height as f64)).ceil() as i32;
+                    if x1 > x0 && y1 > y0 {
+                        pixbuf.scale(dest, x0, y0, x1 - x0, y1 - y0, ox, oy, z, z, interp);
+                    }
                     gdk::prelude::GdkCairoContextExt::set_source_pixbuf(cr, dest, 0.0, 0.0);
                     let _ = cr.paint();
                 }
