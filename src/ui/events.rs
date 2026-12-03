@@ -88,18 +88,8 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
         }
         ProtocolEvent::Resynced => {
             tracing::info!("push reconnected — refreshing chats and open thread");
-            if let Ok(id) = state.sidecar.list_chats_force() {
-                state.pending.borrow_mut().insert(id, Pending::ListChats);
-            }
-            let current = state.current_chat.borrow().clone();
-            if let Some(chat_mid) = current
-                && let Ok(id) = state.sidecar.fetch_messages_force(&chat_mid, 40)
-            {
-                state
-                    .pending
-                    .borrow_mut()
-                    .insert(id, Pending::FetchMessages { chat_mid });
-            }
+            state.refresh_retries.set(0);
+            refresh_after_reconnect(state);
         }
         ProtocolEvent::ListenDown { retry_in_ms } => {
             let secs = retry_in_ms.div_ceil(1000).to_string();
@@ -611,6 +601,7 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
                         "background refresh failed, keeping current view: {}",
                         error.as_deref().unwrap_or("")
                     );
+                    schedule_refresh_retry(state);
                     return;
                 }
                 if matches!(pending, Some(Pending::ListChats)) {
@@ -689,6 +680,7 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
             match pending {
                 Some(Pending::Login) => on_logged_in(state, &result),
                 Some(Pending::ListChats) => {
+                    state.refresh_retries.set(0);
                     let chats: Vec<ChatInfo> = result
                         .get("chats")
                         .cloned()
@@ -926,4 +918,44 @@ pub(super) fn show_login(state: &AppState, hint: &str) {
     login::show_qr_stage(&state.login);
     state.login.hint.set_text(hint);
     sync_discord_rpc(state);
+}
+
+/// Reload the chat list and the open thread from the server (after a push
+/// reconnect: after a long suspend LINE no longer replays what was missed).
+pub(super) fn refresh_after_reconnect(state: &AppState) {
+    if let Ok(id) = state.sidecar.list_chats_force() {
+        state.pending.borrow_mut().insert(id, Pending::ListChats);
+    }
+    let current = state.current_chat.borrow().clone();
+    if let Some(chat_mid) = current
+        && let Ok(id) = state.sidecar.fetch_messages_force(&chat_mid, 40)
+    {
+        state
+            .pending
+            .borrow_mut()
+            .insert(id, Pending::FetchMessages { chat_mid });
+    }
+}
+
+/// Delays between retries of a failed background refresh, typically right
+/// after resume while the network is still coming up.
+const REFRESH_RETRY_SECS: [u32; 5] = [3, 10, 30, 60, 120];
+
+/// Try the refresh again later; one retry pending at a time, at most five.
+fn schedule_refresh_retry(state: &AppState) {
+    if state.refresh_retry_pending.get() {
+        return;
+    }
+    let attempt = state.refresh_retries.get() as usize;
+    let Some(&delay) = REFRESH_RETRY_SECS.get(attempt) else {
+        return;
+    };
+    state.refresh_retries.set(attempt as u32 + 1);
+    state.refresh_retry_pending.set(true);
+    let s = state.clone();
+    glib::timeout_add_seconds_local_once(delay, move || {
+        s.refresh_retry_pending.set(false);
+        tracing::info!("retrying background refresh (attempt {})", attempt + 1);
+        refresh_after_reconnect(&s);
+    });
 }

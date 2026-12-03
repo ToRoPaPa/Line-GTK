@@ -677,7 +677,9 @@ async function refetchMessageData(
 function dedupe<T>(key: string, fn: () => Promise<T>): Promise<T> {
   const existing = inFlight.get(key);
   if (existing) return existing as Promise<T>;
-  const p = fn().finally(() => inFlight.delete(key));
+  const p = fn().finally(() => {
+    if (inFlight.get(key) === p) inFlight.delete(key);
+  });
   inFlight.set(key, p);
   return p;
 }
@@ -2376,7 +2378,10 @@ async function handle(req: Json) {
       }
       case "reconnect":
         // Called after resume / network change: pooled connections are dead.
-        resetLineConnections();
+        // Fail what still waits on them and forget the merged requests, so
+        // the refresh that follows really goes out again.
+        resetLineConnections(true);
+        inFlight.clear();
         listener.reconnect();
         ok(id, {});
         break;

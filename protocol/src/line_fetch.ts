@@ -9,16 +9,28 @@
  */
 
 let client: Deno.HttpClient | null = null;
+/** Requests on the current pool, so a reset can fail them at once. */
+const inflight = new Set<AbortController>();
 
 function current(): Deno.HttpClient {
   client ??= Deno.createHttpClient({ poolIdleTimeout: 60_000 });
   return client;
 }
 
-/** Drop every pooled connection (in-flight requests on them fail fast). */
-export function resetLineConnections() {
+/**
+ * Drop every pooled connection. With `abortInFlight` (resume, network
+ * change) the requests still waiting on them fail now instead of after their
+ * 30 s timeout, so the refresh that follows is not stuck behind them.
+ */
+export function resetLineConnections(abortInFlight = false) {
   const old = client;
   client = null;
+  if (abortInFlight) {
+    for (const ac of inflight) {
+      ac.abort(new Error("connection reset after network change"));
+    }
+    inflight.clear();
+  }
   try {
     old?.close();
   } catch { /* already closed */ }
@@ -48,28 +60,41 @@ export async function lineFetch(
   init?: RequestInit,
 ): Promise<Response> {
   const used = current();
+  const ac = new AbortController();
+  inflight.add(ac);
+  const signal = init?.signal
+    ? AbortSignal.any([init.signal, ac.signal])
+    : ac.signal;
   let res: Response;
   try {
-    res = await fetch(input, { ...init, client: used } as RequestInit);
+    res = await fetch(input, { ...init, signal, client: used } as RequestInit);
   } catch (error) {
+    inflight.delete(ac);
     dropIfStale(used, error);
     throw error;
   }
-  if (!res.body) return res;
+  if (!res.body) {
+    inflight.delete(ac);
+    return res;
+  }
   // A timeout can also hit while the body streams in; watch that too.
   const reader = res.body.getReader();
   const body = new ReadableStream<Uint8Array>({
     async pull(controller) {
       try {
         const { done, value } = await reader.read();
-        if (done) controller.close();
-        else controller.enqueue(value);
+        if (done) {
+          inflight.delete(ac);
+          controller.close();
+        } else controller.enqueue(value);
       } catch (error) {
+        inflight.delete(ac);
         dropIfStale(used, error);
         controller.error(error);
       }
     },
     cancel(reason) {
+      inflight.delete(ac);
       return reader.cancel(reason);
     },
   });

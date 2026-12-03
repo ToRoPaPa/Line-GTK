@@ -201,6 +201,8 @@ fn build_ui(app: &Application, repo_root: PathBuf, data_dir: PathBuf) -> Result<
         msg_reactions: Rc::new(RefCell::new(HashMap::new())),
         reaction_slots: Rc::new(RefCell::new(HashMap::new())),
         drafts: Rc::new(RefCell::new(HashMap::new())),
+        refresh_retries: Rc::new(std::cell::Cell::new(0)),
+        refresh_retry_pending: Rc::new(std::cell::Cell::new(false)),
         msg_search,
         reply_windows: Rc::new(RefCell::new(HashMap::new())),
         jump_banner_btn: shell.jump_banner_btn,

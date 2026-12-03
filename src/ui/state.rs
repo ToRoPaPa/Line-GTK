@@ -94,6 +94,9 @@ pub(super) struct AppState {
     pub reaction_slots: Rc<RefCell<HashMap<String, gtk::Box>>>,
     /// Unsent composer text per chat, kept while switching chats.
     pub drafts: Rc<RefCell<HashMap<String, String>>>,
+    /// Retries of a failed background refresh, and whether one is scheduled.
+    pub refresh_retries: Rc<std::cell::Cell<u32>>,
+    pub refresh_retry_pending: Rc<std::cell::Cell<bool>>,
     pub msg_search: Rc<super::message_search::SearchUi>,
     /// Open quick reply windows by chat mid.
     pub reply_windows: Rc<RefCell<HashMap<String, Rc<super::notification_reply::ReplyWindow>>>>,
