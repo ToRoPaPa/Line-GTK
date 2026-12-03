@@ -1477,6 +1477,22 @@ fn wire_actions(state: &AppState) {
     state.chat_list.connect_row_activated(move |_list, row| {
         let idx = row.index() as usize;
         let chats = s.chats.borrow();
+        // Trace clicks (id prefixes only): a row once did nothing when clicked
+        // with a filter on, and could not be reproduced afterwards.
+        tracing::info!(
+            "row activated idx={idx} rows_chats={} chat={} current={} session_ready={}",
+            chats.len(),
+            chats
+                .get(idx)
+                .map(|c| &c.mid[..c.mid.len().min(8)])
+                .unwrap_or("-"),
+            s.current_chat
+                .borrow()
+                .as_deref()
+                .map(|m| &m[..m.len().min(8)])
+                .unwrap_or("-"),
+            *s.session_ready.borrow()
+        );
         let Some(chat) = chats.get(idx).cloned() else {
             return;
         };
