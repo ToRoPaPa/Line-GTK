@@ -302,6 +302,12 @@ pub enum ProtocolEvent {
         user_mid: String,
         message_id: String,
     },
+    /// We read this chat on another device (the phone). `up_to_latest`:
+    /// nothing newer than what was read there has arrived here.
+    ChatReadElsewhere {
+        chat_mid: String,
+        up_to_latest: bool,
+    },
     /// A message was unsent, by us (`mine`) or by its sender.
     MessageUnsent {
         chat_mid: String,

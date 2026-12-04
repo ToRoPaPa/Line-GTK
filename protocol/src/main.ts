@@ -300,6 +300,44 @@ type BoxCursor = {
 };
 const boxCursor = new Map<string, BoxCursor>();
 
+/**
+ * We read a chat on another device (the phone): LINE pushes SEND_CHAT_CHECKED
+ * to our other devices. Without this, a chat read on the phone stayed unread
+ * here until the next restart or reconnect.
+ */
+function readElsewhere(op: {
+  type?: unknown;
+  param1?: unknown;
+  param2?: unknown;
+  param3?: unknown;
+}) {
+  const type = String(op.type ?? "");
+  const params = [op.param1, op.param2, op.param3].map((p) => String(p ?? ""));
+  const me = myMid();
+  const ours = type === "SEND_CHAT_CHECKED" ||
+    (type === "NOTIFIED_READ_MESSAGE" && !!me && params[1] === me);
+  if (!ours) return;
+  const chatMid = params[0];
+  const messageId = params.find((p) => /^\d{10,}$/.test(p)) ?? "";
+  // Read up to the newest message we know of? A message that came in after
+  // the one read there is still unread.
+  let upToLatest = true;
+  const cursor = boxCursor.get(chatMid);
+  if (cursor && messageId) {
+    try {
+      upToLatest = BigInt(messageId) >= BigInt(cursor.messageId);
+    } catch { /* keep true */ }
+  }
+  console.error(
+    "[read-sync]",
+    type,
+    chatMid.slice(0, 8) || "?",
+    messageId ? "msg" : "no-msg",
+    upToLatest ? "latest" : "older",
+  );
+  if (chatMid) emitEvent("chat_read_elsewhere", { chatMid, upToLatest });
+}
+
 const listener = createListener({
   getClient: () => client,
   isListening: () => listening,
@@ -314,6 +352,7 @@ const listener = createListener({
   upsertChatFromContact,
   onMessageDestroyed: messageDestroyed,
   onOperation: (op) => {
+    readElsewhere(op);
     const reaction = reactionOperation(op, myMid());
     if (!reaction) return;
     // The cached copy has the old reactions; the next fetch reloads them.

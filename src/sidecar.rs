@@ -738,6 +738,19 @@ fn read_loop<R: std::io::Read>(
                                 silent: b("silent"),
                             }
                         }
+                        "chat_read_elsewhere" => ProtocolEvent::ChatReadElsewhere {
+                            chat_mid: resp
+                                .extra
+                                .get("chatMid")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or_default()
+                                .to_string(),
+                            up_to_latest: resp
+                                .extra
+                                .get("upToLatest")
+                                .and_then(|v| v.as_bool())
+                                .unwrap_or(false),
+                        },
                         "reaction" => ProtocolEvent::Reaction {
                             message_id: resp
                                 .extra

@@ -245,6 +245,14 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
         } => {
             apply_peer_read(state, &chat_mid, &user_mid, &message_id);
         }
+        ProtocolEvent::ChatReadElsewhere {
+            chat_mid,
+            up_to_latest,
+        } => {
+            if up_to_latest {
+                clear_unread_badge(state, &chat_mid);
+            }
+        }
         ProtocolEvent::MessageUnsent {
             chat_mid,
             message_id,
