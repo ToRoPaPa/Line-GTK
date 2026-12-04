@@ -1500,6 +1500,46 @@ fn wire_actions(state: &AppState) {
         open_chat(&s, &chat);
     });
 
+    // GTK finds the clicked row from its own record of row positions, which
+    // can go stale with the category filter on: a visible row then does
+    // nothing when clicked. When the row drawn under the pointer is not the
+    // one GTK found, open the drawn one ourselves.
+    let click = gtk::GestureClick::builder()
+        .button(gdk::BUTTON_PRIMARY)
+        .build();
+    let s = state.clone();
+    click.connect_released(move |_gesture, n_press, x, y| {
+        if n_press != 1 {
+            return;
+        }
+        let list = &s.chat_list;
+        let Some(drawn) = chat_row_at(list, x, y) else {
+            return;
+        };
+        let gtk_row = list.row_at_y(y as i32);
+        if gtk_row.as_ref() == Some(&drawn) {
+            return; // GTK activates it as usual.
+        }
+        let idx = drawn.index();
+        let Some(chat) = s.chats.borrow().get(idx as usize).cloned() else {
+            return;
+        };
+        tracing::warn!(
+            "row lookup stale: y={y:.0} drawn idx={idx} chat={} gtk idx={}",
+            &chat.mid[..chat.mid.len().min(8)],
+            gtk_row.map(|r| r.index().to_string()).unwrap_or_else(|| "-".into())
+        );
+        // Lay the list out again so GTK's record matches the screen.
+        list.queue_allocate();
+        // Run after GTK's own handler, which may have opened another row.
+        let s2 = s.clone();
+        glib::idle_add_local_once(move || {
+            select_sidebar_chat(&s2, Some(chat.mid.as_str()));
+            open_chat(&s2, &chat);
+        });
+    });
+    state.chat_list.add_controller(click);
+
     let s = state.clone();
     state.login.retry_btn.connect_clicked(move |_| {
         restart_qr_login(&s);

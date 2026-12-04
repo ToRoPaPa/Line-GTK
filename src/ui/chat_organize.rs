@@ -325,7 +325,7 @@ pub(super) fn wire(state: &AppState) {
         .build();
     let s = state.clone();
     click.connect_pressed(move |gesture, _, x, y| {
-        let Some(row) = s.chat_list.row_at_y(y as i32) else {
+        let Some(row) = chat_row_at(&s.chat_list, x, y) else {
             return;
         };
         let Some(chat) = s.chats.borrow().get(row.index() as usize).cloned() else {

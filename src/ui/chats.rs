@@ -75,6 +75,25 @@ pub(super) fn select_sidebar_chat(state: &AppState, mid: Option<&str>) {
     }
 }
 
+/// The chat row actually drawn under (x, y), found by picking widgets.
+///
+/// `ListBox::row_at_y` searches GTK's own record of row positions, and with
+/// the category filter on that record can stop matching what is on screen
+/// after rows are hidden and reordered: a visible row then maps to no row at
+/// all and clicking it does nothing until the list is laid out again (for
+/// example by changing the filter). Picking uses the drawn widgets instead.
+pub(super) fn chat_row_at(list: &gtk::ListBox, x: f64, y: f64) -> Option<gtk::ListBoxRow> {
+    let hit = list.pick(x, y, gtk::PickFlags::DEFAULT)?;
+    let row = if let Some(row) = hit.downcast_ref::<gtk::ListBoxRow>() {
+        row.clone()
+    } else {
+        hit.ancestor(gtk::ListBoxRow::static_type())
+            .and_downcast::<gtk::ListBoxRow>()?
+    };
+    // Only rows of this list (a popover parented to it is not one).
+    (row.parent().as_ref() == Some(list.upcast_ref::<gtk::Widget>())).then_some(row)
+}
+
 fn scroll_row_into_view(list: &gtk::ListBox, row: &gtk::ListBoxRow) {
     let Some(scroller) = list
         .ancestor(gtk::ScrolledWindow::static_type())
