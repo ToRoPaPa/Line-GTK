@@ -1011,20 +1011,38 @@ pub(super) fn append_image_viewer(
         });
     }
 
-    // Scroll: wheel pans; Ctrl+wheel zooms toward pointer.
+    // Where the pointer is over the image, so the wheel zooms toward it.
+    let pointer = Rc::new(RefCell::new(None::<(f64, f64)>));
+    let motion = gtk::EventControllerMotion::new();
+    {
+        let p = pointer.clone();
+        motion.connect_enter(move |_, x, y| *p.borrow_mut() = Some((x, y)));
+        let p = pointer.clone();
+        motion.connect_motion(move |_, x, y| *p.borrow_mut() = Some((x, y)));
+        let p = pointer.clone();
+        motion.connect_leave(move |_| *p.borrow_mut() = None);
+    }
+    area.add_controller(motion);
+
+    // Scroll: the wheel zooms toward the pointer; Shift+wheel and sideways
+    // scrolling (touchpad, tilt wheel) pan.
     let scroll_ctl = gtk::EventControllerScroll::new(
-        gtk::EventControllerScrollFlags::VERTICAL | gtk::EventControllerScrollFlags::DISCRETE,
+        gtk::EventControllerScrollFlags::BOTH_AXES | gtk::EventControllerScrollFlags::DISCRETE,
     );
     {
         let zoom_at = zoom_at.clone();
         let offset = offset.clone();
         let area = area.clone();
         let fast_paint = fast_paint.clone();
+        let pointer = pointer.clone();
         scroll_ctl.connect_scroll(move |ctl, dx, dy| {
             let state = ctl.current_event_state();
-            if state.contains(gtk::gdk::ModifierType::CONTROL_MASK) {
-                let px = area.width() as f64 * 0.5;
-                let py = area.height() as f64 * 0.5;
+            let shift = state.contains(gtk::gdk::ModifierType::SHIFT_MASK);
+            if !shift && dy != 0.0 {
+                let (px, py) = (*pointer.borrow()).unwrap_or((
+                    area.width() as f64 * 0.5,
+                    area.height() as f64 * 0.5,
+                ));
                 let factor = if dy < 0.0 {
                     1.15
                 } else if dy > 0.0 {
@@ -1041,7 +1059,8 @@ pub(super) fn append_image_viewer(
                 });
                 return glib::Propagation::Stop;
             }
-            // Pan with wheel.
+            // Pan: Shift+wheel moves sideways, as in most viewers.
+            let (dx, dy) = if shift && dx == 0.0 { (dy, 0.0) } else { (dx, dy) };
             let mut off = offset.borrow_mut();
             off.0 -= dx * 48.0;
             off.1 -= dy * 48.0;
