@@ -48,6 +48,8 @@ const BACKOFF_MIN_MS = 5_000;
 const BACKOFF_MAX_MS = 5 * 60_000;
 /** A session that stayed up this long resets the backoff. */
 const HEALTHY_AFTER_MS = 2 * 60_000;
+/** No ping or operation for this long: the push connection is dead. */
+const SILENT_RECONNECT_MS = 150_000;
 
 export function createListener(runtime: ListenerRuntime) {
   const {
@@ -68,10 +70,43 @@ export function createListener(runtime: ListenerRuntime) {
   let startedAt = 0;
   let stopped = true;
   let openedOnce = false;
+  /** Last sign of life on the push connection: a ping or an operation. */
+  let lastAlive = 0;
+  let pingedSinceOpen = false;
+
+  // linejs only reports a push connection that fails. One that goes quiet
+  // (half-open after sleep, or closed by an overlapping reconnect) leaves the
+  // pusher waiting forever and no new messages arrive. The server pings
+  // every 30 s, so a long silence means the connection is dead: reopen it.
+  setInterval(() => {
+    if (stopped || !abort || restartTimer !== null || !lastAlive) return;
+    const quiet = Date.now() - lastAlive;
+    if (quiet < SILENT_RECONNECT_MS) return;
+    console.error(
+      `[listen] push silent for ${Math.round(quiet / 1000)} s — reconnecting`,
+    );
+    scheduleRestart(1_000);
+  }, 30_000);
 
   function attachHandlers(client: Client) {
     if (wired.has(client)) return;
     wired.add(client);
+
+    // Count server pings as signs of life (see the watchdog above).
+    const push = (client.base as unknown as {
+      push?: { onPingCallback?: (id: number) => void };
+    }).push;
+    const onPing = push?.onPingCallback;
+    if (push && typeof onPing === "function") {
+      push.onPingCallback = (id: number) => {
+        lastAlive = Date.now();
+        if (!pingedSinceOpen) {
+          pingedSinceOpen = true;
+          console.error("[listen] push alive (first ping)");
+        }
+        return onPing(id);
+      };
+    }
 
     // Group/room messages belong to the group (`to`), not the sender.
     const peerOf = (message: Json) => {
@@ -145,6 +180,7 @@ export function createListener(runtime: ListenerRuntime) {
       param2?: string;
       param3?: string;
     }) => {
+      lastAlive = Date.now();
       try {
         const type = String(op?.type ?? "");
         onOperation(op);
@@ -202,6 +238,8 @@ export function createListener(runtime: ListenerRuntime) {
   function openPush(client: Client) {
     abort = new AbortController();
     startedAt = Date.now();
+    lastAlive = startedAt;
+    pingedSinceOpen = false;
     runtime.setListening(true);
     client.listen({ talk: true, square: false, signal: abort.signal });
     emitEvent("listening");
